@@ -1,8 +1,8 @@
 # Fena Orders Assessment
 
-A TypeScript monorepo scaffold for the Fena Orders Assessment. The frontend and
-backend are set up for development; no assessment business features are
-implemented yet.
+A TypeScript monorepo for the Fena Orders Assessment. The backend includes the
+initial order creation flow; the frontend and later order lifecycle features
+remain for subsequent milestones.
 
 ## Prerequisites
 
@@ -32,9 +32,50 @@ npm run db:generate --workspace @fena/backend
 npm run db:validate --workspace @fena/backend
 ```
 
-Migration scripts are available as `db:migrate:dev`, `db:migrate:deploy`, and
-`db:status` in the backend workspace. The initial schema intentionally has no
-business models or migrations.
+Apply the initial schema and create the fictional development fixtures with:
+
+```powershell
+npm run db:migrate:deploy --workspace @fena/backend
+npm run db:seed --workspace @fena/backend
+```
+
+The seed uses deterministic `example.test` customer records and development
+products. It is safe to rerun: existing fixture records and their stock are not
+overwritten. Use `db:migrate:dev` to create future development migrations;
+`db:status` checks the migration state.
+
+## Order creation API
+
+`POST /api/orders` accepts an existing customer's email and one or more
+product IDs with positive integer quantities:
+
+```json
+{
+  "customerEmail": "gb.sample@example.test",
+  "items": [{ "productId": "dev-sample-chair", "quantity": 1 }]
+}
+```
+
+The backend derives the country, currency, and current product price from the
+database, stores integer minor-unit totals and customer/product snapshots, and
+reserves available stock atomically. Products that allow out-of-stock sales may
+be ordered beyond inventory; each order item records how much stock was
+actually reserved. Stock reservation release is not implemented until the
+payment/expiration milestone. Authentication, coupons, VAT, and payment are
+also outside this task's scope.
+
+The endpoint is a demonstration flow, not customer identity verification.
+Production use requires authentication, authorization, and order ownership
+checks.
+
+Run the backend integration tests against the configured database with:
+
+```powershell
+npm run test --workspace @fena/backend
+```
+
+The tests create uniquely named temporary database fixtures and remove them
+after the run.
 
 ## Run in development
 

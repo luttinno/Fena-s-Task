@@ -17,6 +17,7 @@ export default defineConfig({
   schema: resolve(backendDirectory, "prisma/schema.prisma"),
   migrations: {
     path: resolve(backendDirectory, "prisma/migrations"),
+    seed: "tsx src/db/seed.ts",
   },
   datasource: {
     url: env("DATABASE_URL"),

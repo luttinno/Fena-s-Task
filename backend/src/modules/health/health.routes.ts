@@ -16,7 +16,7 @@ healthRoutes.get("/ready", async (_request, response) => {
       503,
       "DATABASE_UNAVAILABLE",
       "Database connection failed.",
-      error,
+      { cause: error },
     );
   }
 
