@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
 import { resolve } from "node:path";
