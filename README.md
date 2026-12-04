@@ -52,17 +52,24 @@ product IDs with positive integer quantities:
 ```json
 {
   "customerEmail": "gb.sample@example.test",
-  "items": [{ "productId": "dev-sample-chair", "quantity": 1 }]
+  "items": [{ "productId": "dev-sample-chair", "quantity": 1 }],
+  "couponCode": "DEV-GB-10"
 }
 ```
 
-The backend derives the country, currency, and current product price from the
-database, stores integer minor-unit totals and customer/product snapshots, and
-reserves available stock atomically. Products that allow out-of-stock sales may
-be ordered beyond inventory; each order item records how much stock was
-actually reserved. Stock reservation release is not implemented until the
-payment/expiration milestone. Authentication, coupons, VAT, and payment are
-also outside this task's scope.
+`couponCode` is optional. The backend derives the country, currency, and
+current product price from the database, validates coupon eligibility, and
+returns the product subtotal, discount, post-discount subtotal, VAT, and total
+as integer minor units. It stores customer, product, coupon, and tax snapshots,
+and reserves available stock atomically. Products that allow out-of-stock
+sales may be ordered beyond inventory; each order item records how much stock
+was actually reserved. Stock reservation release is not implemented until the
+payment/expiration milestone.
+
+Coupon and VAT rules, verified rates, and rounding assumptions are documented
+in [docs/assumptions.md](./docs/assumptions.md).
+
+Authentication and payment remain outside this task's scope.
 
 The endpoint is a demonstration flow, not customer identity verification.
 Production use requires authentication, authorization, and order ownership

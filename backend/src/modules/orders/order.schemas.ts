@@ -11,6 +11,7 @@ export const createOrderRequestSchema = z
   .object({
     customerEmail: z.string().trim().toLowerCase().email().max(254),
     items: z.array(orderItemSchema).min(1).max(50),
+    couponCode: z.string().trim().min(1).optional(),
   })
   .strict()
   .superRefine(({ items }, context) => {

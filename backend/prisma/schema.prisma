@@ -63,6 +63,14 @@ model Order {
   currency         Currency
   status           OrderStatus     @default(pending_payment)
   subtotalMinor    Int
+  discountMinor    Int                @default(0)
+  subtotalAfterDiscountMinor Int
+  vatRateBasisPoints         Int
+  vatMinor                   Int
+  totalMinor                 Int
+  couponCode                 String?
+  couponDiscountPercentage   Int?
+  couponCategory             ProductCategory?
   stockReleasedAt  DateTime?
   customer         Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items            OrderItem[]
@@ -83,6 +91,8 @@ model OrderItem {
   quantity                 Int
   reservedQuantity         Int
   lineTotalMinor           Int
+  discountMinor            Int      @default(0)
+  lineTotalAfterDiscountMinor Int
   order                    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product                  Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
 

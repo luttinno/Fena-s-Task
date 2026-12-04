@@ -1,8 +1,25 @@
 import { Prisma } from "../../generated/prisma/client.js";
+import { z } from "zod";
+import { VAT_RATES } from "../../config/vat-rates.js";
 import type { CreateOrderInput } from "./order.schemas.js";
 import { prisma } from "../../db/prisma.js";
+import {
+  calculateOrder,
+  OrderCalculationError,
+  type DiscountCouponTerms,
+  type OrderCalculation,
+} from "./order-calculator.js";
 
 const MAX_DATABASE_INTEGER = 2_147_483_647;
+
+const couponSchema = z
+  .object({
+    code: z.string().trim().min(1),
+    expired: z.boolean(),
+    discountPercentage: z.number().int().min(1).max(100),
+    category: z.enum(["furniture", "electronics"]).nullable(),
+  })
+  .strict();
 
 export type OrderRepositoryErrorCode =
   | "customer_not_found"
@@ -11,7 +28,10 @@ export type OrderRepositoryErrorCode =
   | "price_unavailable"
   | "insufficient_stock"
   | "inventory_conflict"
-  | "total_out_of_range";
+  | "total_out_of_range"
+  | "coupon_invalid"
+  | "coupon_expired"
+  | "coupon_not_applicable";
 
 export class OrderRepositoryError extends Error {
   constructor(
@@ -26,6 +46,54 @@ export class OrderRepositoryError extends Error {
 export type CreatedOrderRecord = Prisma.OrderGetPayload<{
   include: { items: true };
 }>;
+
+function couponHasCode(value: Prisma.JsonValue, code: string): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    value.code === code
+  );
+}
+
+function getCoupon(
+  customerCoupons: Prisma.JsonValue,
+  requestedCode: string | undefined,
+): DiscountCouponTerms | null {
+  if (requestedCode === undefined) {
+    return null;
+  }
+
+  if (!Array.isArray(customerCoupons)) {
+    throw new OrderRepositoryError("coupon_invalid");
+  }
+
+  const matches = customerCoupons.filter((entry) =>
+    couponHasCode(entry, requestedCode),
+  );
+
+  if (matches.length !== 1) {
+    throw new OrderRepositoryError("coupon_invalid");
+  }
+
+  const result = couponSchema.safeParse(matches[0]);
+
+  if (!result.success) {
+    throw new OrderRepositoryError("coupon_invalid");
+  }
+
+  if (result.data.expired) {
+    throw new OrderRepositoryError("coupon_expired");
+  }
+
+  return {
+    code: result.data.code,
+    discountPercentage: result.data.discountPercentage,
+    category: result.data.category,
+  };
+}
 
 export async function createOrderRecord(
   input: CreateOrderInput,
@@ -52,6 +120,7 @@ export async function createOrderRecord(
           throw new OrderRepositoryError("customer_currency_mismatch");
         }
 
+        const coupon = getCoupon(customer.discountCoupons, input.couponCode);
         const products = await transaction.product.findMany({
           where: { id: { in: input.items.map(({ productId }) => productId) } },
         });
@@ -104,17 +173,41 @@ export async function createOrderRecord(
           };
         });
 
-        const subtotalMinor = orderItems.reduce(
-          (subtotal, item) => subtotal + item.lineTotalMinor,
-          0,
-        );
-
         if (
-          !Number.isSafeInteger(subtotalMinor) ||
-          subtotalMinor > MAX_DATABASE_INTEGER
+          coupon !== null &&
+          !orderItems.some(
+            (item) =>
+              coupon.category === null ||
+              item.product.category === coupon.category,
+          )
         ) {
-          throw new OrderRepositoryError("total_out_of_range");
+          throw new OrderRepositoryError("coupon_not_applicable");
         }
+
+        const vatRate = VAT_RATES[customer.deliveryCountry];
+        let calculation: OrderCalculation;
+
+        try {
+          calculation = calculateOrder(
+            orderItems.map((item) => ({
+              category: item.product.category,
+              lineTotalMinor: item.lineTotalMinor,
+            })),
+            coupon,
+            vatRate.basisPoints,
+          );
+        } catch (error) {
+          if (error instanceof OrderCalculationError) {
+            throw new OrderRepositoryError("total_out_of_range");
+          }
+
+          throw error;
+        }
+
+        const orderLines = orderItems.map((item, index) => ({
+          ...item,
+          ...calculation.lines[index],
+        }));
 
         for (const item of [...orderItems].sort((left, right) =>
           left.product.id < right.product.id
@@ -150,9 +243,17 @@ export async function createOrderRecord(
             customerEmail: customer.email,
             deliveryCountry: customer.deliveryCountry,
             currency: customer.orderCurrency,
-            subtotalMinor,
+            subtotalMinor: calculation.subtotalMinor,
+            discountMinor: calculation.discountMinor,
+            subtotalAfterDiscountMinor: calculation.subtotalAfterDiscountMinor,
+            vatRateBasisPoints: calculation.vatRateBasisPoints,
+            vatMinor: calculation.vatMinor,
+            totalMinor: calculation.totalMinor,
+            couponCode: coupon?.code ?? null,
+            couponDiscountPercentage: coupon?.discountPercentage ?? null,
+            couponCategory: coupon?.category ?? null,
             items: {
-              create: orderItems.map((item) => ({
+              create: orderLines.map((item) => ({
                 productId: item.product.id,
                 productName: item.product.name,
                 productShortDescription: item.product.shortDescription,
@@ -161,6 +262,8 @@ export async function createOrderRecord(
                 quantity: item.quantity,
                 reservedQuantity: item.reservedQuantity,
                 lineTotalMinor: item.lineTotalMinor,
+                discountMinor: item.discountMinor,
+                lineTotalAfterDiscountMinor: item.lineTotalAfterDiscountMinor,
               })),
             },
           },
@@ -172,6 +275,10 @@ export async function createOrderRecord(
   } catch (error) {
     if (error instanceof OrderRepositoryError) {
       throw error;
+    }
+
+    if (error instanceof OrderCalculationError) {
+      throw new OrderRepositoryError("total_out_of_range");
     }
 
     if (

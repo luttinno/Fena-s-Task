@@ -16,6 +16,16 @@ export interface CreatedOrder {
   deliveryCountry: string;
   currency: string;
   subtotalMinor: number;
+  discountMinor: number;
+  subtotalAfterDiscountMinor: number;
+  vatRateBasisPoints: number;
+  vatMinor: number;
+  totalMinor: number;
+  coupon: {
+    code: string;
+    discountPercentage: number;
+    category: string | null;
+  } | null;
   items: Array<{
     productId: string | null;
     productName: string;
@@ -24,11 +34,27 @@ export interface CreatedOrder {
     unitPriceMinor: number;
     quantity: number;
     lineTotalMinor: number;
+    discountMinor: number;
+    lineTotalAfterDiscountMinor: number;
   }>;
   createdAt: string;
 }
 
 function toResponse(order: CreatedOrderRecord): CreatedOrder {
+  let coupon: CreatedOrder["coupon"] = null;
+
+  if (order.couponCode !== null) {
+    if (order.couponDiscountPercentage === null) {
+      throw new Error("Stored order coupon snapshot is incomplete.");
+    }
+
+    coupon = {
+      code: order.couponCode,
+      discountPercentage: order.couponDiscountPercentage,
+      category: order.couponCategory,
+    };
+  }
+
   return {
     id: order.id,
     status: order.status,
@@ -39,6 +65,12 @@ function toResponse(order: CreatedOrderRecord): CreatedOrder {
     deliveryCountry: order.deliveryCountry,
     currency: order.currency,
     subtotalMinor: order.subtotalMinor,
+    discountMinor: order.discountMinor,
+    subtotalAfterDiscountMinor: order.subtotalAfterDiscountMinor,
+    vatRateBasisPoints: order.vatRateBasisPoints,
+    vatMinor: order.vatMinor,
+    totalMinor: order.totalMinor,
+    coupon,
     items: order.items.map((item) => ({
       productId: item.productId,
       productName: item.productName,
@@ -47,6 +79,8 @@ function toResponse(order: CreatedOrderRecord): CreatedOrder {
       unitPriceMinor: item.unitPriceMinor,
       quantity: item.quantity,
       lineTotalMinor: item.lineTotalMinor,
+      discountMinor: item.discountMinor,
+      lineTotalAfterDiscountMinor: item.lineTotalAfterDiscountMinor,
     })),
     createdAt: order.createdAt.toISOString(),
   };
@@ -99,6 +133,20 @@ function toApplicationError(error: OrderRepositoryError): AppError {
         422,
         "ORDER_TOTAL_OUT_OF_RANGE",
         "The order amount exceeds the supported range.",
+      );
+    case "coupon_invalid":
+      return new AppError(
+        422,
+        "COUPON_INVALID",
+        "Coupon code is invalid or does not belong to this customer.",
+      );
+    case "coupon_expired":
+      return new AppError(422, "COUPON_EXPIRED", "This coupon has expired.");
+    case "coupon_not_applicable":
+      return new AppError(
+        422,
+        "COUPON_NOT_APPLICABLE",
+        "This coupon does not apply to any products in the order.",
       );
   }
 }

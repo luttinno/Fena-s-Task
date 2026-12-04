@@ -12,6 +12,8 @@ interface ApiOrderItem {
   unitPriceMinor: number;
   quantity: number;
   lineTotalMinor: number;
+  discountMinor: number;
+  lineTotalAfterDiscountMinor: number;
 }
 
 interface ApiOrder {
@@ -21,6 +23,16 @@ interface ApiOrder {
   deliveryCountry: string;
   currency: string;
   subtotalMinor: number;
+  discountMinor: number;
+  subtotalAfterDiscountMinor: number;
+  vatRateBasisPoints: number;
+  vatMinor: number;
+  totalMinor: number;
+  coupon: {
+    code: string;
+    discountPercentage: number;
+    category: string | null;
+  } | null;
   items: ApiOrderItem[];
 }
 
@@ -40,6 +52,8 @@ const productIds = {
   backorder: `test-backorder-${suffix}`,
   eurOnly: `test-eur-only-${suffix}`,
   concurrent: `test-concurrent-${suffix}`,
+  electronics: `test-electronics-${suffix}`,
+  uncategorized: `test-uncategorized-${suffix}`,
 };
 
 let server: Server;
@@ -80,6 +94,38 @@ before(async () => {
       email: customerEmail.toUpperCase(),
       deliveryCountry: "GB",
       orderCurrency: "GBP",
+      discountCoupons: [
+        {
+          code: "VALID-10",
+          expired: false,
+          discountPercentage: 10,
+          category: null,
+        },
+        {
+          code: "FURNITURE-15",
+          expired: false,
+          discountPercentage: 15,
+          category: "furniture",
+        },
+        {
+          code: "EXPIRED-5",
+          expired: true,
+          discountPercentage: 5,
+          category: null,
+        },
+        {
+          code: "REUSABLE-5",
+          expired: false,
+          discountPercentage: 5,
+          category: null,
+        },
+        {
+          code: "INVALID-150",
+          expired: false,
+          discountPercentage: 150,
+          category: null,
+        },
+      ],
     },
   });
   await prisma.customer.create({
@@ -89,6 +135,14 @@ before(async () => {
       email: ieCustomerEmail,
       deliveryCountry: "IE",
       orderCurrency: "EUR",
+      discountCoupons: [
+        {
+          code: "IE-ONLY-10",
+          expired: false,
+          discountPercentage: 10,
+          category: null,
+        },
+      ],
     },
   });
   await prisma.product.createMany({
@@ -97,7 +151,7 @@ before(async () => {
         id: productIds.stocked,
         name: "Integration Test Stocked Product",
         shortDescription: "Stocked test product.",
-        inStock: 5,
+        inStock: 20,
         allowSellingWhenOutOfStock: false,
         category: "furniture",
         priceListGbpMinor: 1250,
@@ -142,6 +196,26 @@ before(async () => {
         category: null,
         priceListGbpMinor: 100,
         priceListEurMinor: 120,
+      },
+      {
+        id: productIds.uncategorized,
+        name: "Integration Test Uncategorized Product",
+        shortDescription: "Product without a category.",
+        inStock: 20,
+        allowSellingWhenOutOfStock: false,
+        category: null,
+        priceListGbpMinor: 1_000,
+        priceListEurMinor: 1_200,
+      },
+      {
+        id: productIds.electronics,
+        name: "Integration Test Electronics Product",
+        shortDescription: "Product in the electronics category.",
+        inStock: 20,
+        allowSellingWhenOutOfStock: false,
+        category: "electronics",
+        priceListGbpMinor: 500,
+        priceListEurMinor: 600,
       },
     ],
   });
@@ -191,17 +265,25 @@ test("creates an order with integer totals and product snapshots", async () => {
   assert.equal(result.body.data.currency, "GBP");
   assert.equal(result.body.data.deliveryCountry, "GB");
   assert.equal(result.body.data.subtotalMinor, 2500);
+  assert.equal(result.body.data.discountMinor, 0);
+  assert.equal(result.body.data.subtotalAfterDiscountMinor, 2500);
+  assert.equal(result.body.data.vatRateBasisPoints, 2_000);
+  assert.equal(result.body.data.vatMinor, 500);
+  assert.equal(result.body.data.totalMinor, 3000);
+  assert.equal(result.body.data.coupon, null);
   assert.equal(
     result.body.data.items[0].productName,
     "Integration Test Stocked Product",
   );
   assert.equal(result.body.data.items[0].unitPriceMinor, 1250);
   assert.equal(result.body.data.items[0].lineTotalMinor, 2500);
+  assert.equal(result.body.data.items[0].discountMinor, 0);
+  assert.equal(result.body.data.items[0].lineTotalAfterDiscountMinor, 2500);
 
   const product = await prisma.product.findUniqueOrThrow({
     where: { id: productIds.stocked },
   });
-  assert.equal(product.inStock, 3);
+  assert.equal(product.inStock, 18);
 });
 
 test("uses the existing IE customer's EUR currency and product price", async () => {
@@ -214,6 +296,144 @@ test("uses the existing IE customer's EUR currency and product price", async () 
   assert.equal(result.body.data?.currency, "EUR");
   assert.equal(result.body.data?.deliveryCountry, "IE");
   assert.equal(result.body.data?.subtotalMinor, 1500);
+  assert.equal(result.body.data?.vatRateBasisPoints, 2_300);
+  assert.equal(result.body.data?.vatMinor, 345);
+  assert.equal(result.body.data?.totalMinor, 1845);
+});
+
+test("applies a valid percentage coupon and snapshots its terms", async () => {
+  const result = await postOrder({
+    customerEmail,
+    couponCode: "VALID-10",
+    items: [{ productId: productIds.stocked, quantity: 1 }],
+  });
+
+  assert.equal(result.status, 201);
+  assert.deepEqual(result.body.data?.coupon, {
+    code: "VALID-10",
+    discountPercentage: 10,
+    category: null,
+  });
+  assert.equal(result.body.data?.subtotalMinor, 1250);
+  assert.equal(result.body.data?.discountMinor, 125);
+  assert.equal(result.body.data?.subtotalAfterDiscountMinor, 1125);
+  assert.equal(result.body.data?.vatMinor, 225);
+  assert.equal(result.body.data?.totalMinor, 1350);
+});
+
+test("rejects expired, unknown, and malformed coupons", async () => {
+  await expectError(
+    {
+      customerEmail,
+      couponCode: "EXPIRED-5",
+      items: [{ productId: productIds.stocked, quantity: 1 }],
+    },
+    422,
+    "COUPON_EXPIRED",
+  );
+  await expectError(
+    {
+      customerEmail,
+      couponCode: "NOT-OWNED",
+      items: [{ productId: productIds.stocked, quantity: 1 }],
+    },
+    422,
+    "COUPON_INVALID",
+  );
+  await expectError(
+    {
+      customerEmail,
+      couponCode: "IE-ONLY-10",
+      items: [{ productId: productIds.stocked, quantity: 1 }],
+    },
+    422,
+    "COUPON_INVALID",
+  );
+  await expectError(
+    {
+      customerEmail,
+      couponCode: "INVALID-150",
+      items: [{ productId: productIds.stocked, quantity: 1 }],
+    },
+    422,
+    "COUPON_INVALID",
+  );
+});
+
+test("applies category-restricted coupons only to matching lines", async () => {
+  const result = await postOrder({
+    customerEmail,
+    couponCode: "FURNITURE-15",
+    items: [
+      { productId: productIds.stocked, quantity: 1 },
+      { productId: productIds.electronics, quantity: 1 },
+      { productId: productIds.uncategorized, quantity: 1 },
+    ],
+  });
+
+  assert.equal(result.status, 201);
+  assert.equal(result.body.data?.subtotalMinor, 2750);
+  assert.equal(result.body.data?.discountMinor, 188);
+  assert.equal(result.body.data?.subtotalAfterDiscountMinor, 2562);
+  assert.equal(result.body.data?.vatMinor, 512);
+  assert.equal(result.body.data?.totalMinor, 3074);
+
+  const discountsByProductId = new Map(
+    result.body.data?.items.map((item) => [item.productId, item.discountMinor]),
+  );
+  assert.equal(discountsByProductId.get(productIds.stocked), 188);
+  assert.equal(discountsByProductId.get(productIds.electronics), 0);
+  assert.equal(discountsByProductId.get(productIds.uncategorized), 0);
+});
+
+test("rejects a restricted coupon when no order line matches its category", async () => {
+  await expectError(
+    {
+      customerEmail,
+      couponCode: "FURNITURE-15",
+      items: [{ productId: productIds.electronics, quantity: 1 }],
+    },
+    422,
+    "COUPON_NOT_APPLICABLE",
+  );
+});
+
+test("applies an unrestricted coupon to mixed and uncategorized products", async () => {
+  const result = await postOrder({
+    customerEmail,
+    couponCode: "VALID-10",
+    items: [
+      { productId: productIds.stocked, quantity: 1 },
+      { productId: productIds.electronics, quantity: 1 },
+      { productId: productIds.uncategorized, quantity: 1 },
+    ],
+  });
+
+  assert.equal(result.status, 201);
+  assert.equal(result.body.data?.subtotalMinor, 2750);
+  assert.equal(result.body.data?.discountMinor, 275);
+  assert.equal(result.body.data?.subtotalAfterDiscountMinor, 2475);
+  assert.equal(result.body.data?.vatMinor, 495);
+  assert.equal(result.body.data?.totalMinor, 2970);
+  const discountsByProductId = new Map(
+    result.body.data?.items.map((item) => [item.productId, item.discountMinor]),
+  );
+  assert.equal(discountsByProductId.get(productIds.stocked), 125);
+  assert.equal(discountsByProductId.get(productIds.electronics), 50);
+  assert.equal(discountsByProductId.get(productIds.uncategorized), 100);
+});
+
+test("does not prevent reuse of coupons when the assessment sets no use limit", async () => {
+  const request = {
+    customerEmail,
+    couponCode: "REUSABLE-5",
+    items: [{ productId: productIds.uncategorized, quantity: 1 }],
+  };
+  const first = await postOrder(request);
+  const second = await postOrder(request);
+
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
 });
 
 test("rejects an unknown customer", async () => {
