@@ -14,7 +14,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:status": "prisma migrate status",
     "db:seed": "prisma db seed",
-    "test": "node --env-file=../.env --import tsx --test src/modules/orders/order-calculator.test.ts src/modules/orders/order-creation.test.ts"
+    "test": "node --test-concurrency=1 --env-file=../.env --import tsx --test src/modules/orders/order-calculator.test.ts src/modules/orders/order-creation.test.ts src/modules/payments/payment.integration.test.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

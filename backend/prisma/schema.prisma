@@ -24,6 +24,13 @@ enum ProductCategory {
 
 enum OrderStatus {
   pending_payment
+  paid
+  payment_failed
+}
+
+enum PaymentStatus {
+  succeeded
+  failed
 }
 
 model Customer {
@@ -74,10 +81,23 @@ model Order {
   stockReleasedAt  DateTime?
   customer         Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
   items            OrderItem[]
+  payment          Payment?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
   @@index([customerId, createdAt])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  orderId        String        @unique
+  idempotencyKey String        @unique
+  status         PaymentStatus
+  amountMinor    Int
+  currency       Currency
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 }
 
 model OrderItem {

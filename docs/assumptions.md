@@ -38,5 +38,20 @@ the application intentionally does not implement reduced rates.
 
 Available stock is reserved when the order is created. Each line stores the
 quantity actually reserved, including when a product permits sales beyond
-available stock. Releasing reservations when payment fails or an order expires
-is deferred to the payment/expiration milestone.
+available stock. Failed payments release the recorded reservation exactly
+once. Expiration-based releases remain deferred to the expiration milestone.
+
+## Simulated payment
+
+Each order accepts one terminal payment result, identified by a required
+idempotency key. A repeated request with the same order, outcome, and key
+returns the stored result; reusing the key for different input or attempting a
+second payment under another key is rejected. Payment amount and currency are
+copied from the persisted order total and currency.
+
+Success changes the order to `paid` and leaves reserved stock and order totals
+unchanged. Failure changes it to `payment_failed` and restores each
+`reservedQuantity` in the same transaction that stores the failed payment.
+Because this task requires releasing inventory on failure, a failed order
+cannot be retried; the customer must create a new order. No real payment
+provider or email notification is involved.

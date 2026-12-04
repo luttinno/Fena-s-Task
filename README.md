@@ -63,13 +63,29 @@ returns the product subtotal, discount, post-discount subtotal, VAT, and total
 as integer minor units. It stores customer, product, coupon, and tax snapshots,
 and reserves available stock atomically. Products that allow out-of-stock
 sales may be ordered beyond inventory; each order item records how much stock
-was actually reserved. Stock reservation release is not implemented until the
-payment/expiration milestone.
+was actually reserved. Failed-payment release is implemented; expiry release
+is deferred to the expiration milestone.
 
 Coupon and VAT rules, verified rates, and rounding assumptions are documented
 in [docs/assumptions.md](./docs/assumptions.md).
 
-Authentication and payment remain outside this task's scope.
+Authentication remains outside this task's scope.
+
+## Simulated payment API
+
+`POST /api/orders/:orderId/payments/attempt` accepts an explicit simulation
+outcome (`succeeded` or `failed`) and requires an `Idempotency-Key` header.
+Payment amount and currency always come from the persisted order total; the
+client cannot supply them. A payment record is created once per order.
+Repeating the same order, outcome, and idempotency key returns the original
+result; conflicting retries are rejected.
+
+A successful attempt marks the payment `succeeded` and order `paid` without
+changing order totals or reserved stock. A failed attempt marks the payment
+`failed` and order `payment_failed`, restoring only the quantity reserved on
+each line in the same transaction. Since this task requires failed attempts to
+release stock, failed orders are terminal; retry requires creating a new order.
+The simulation does not call a real payment provider.
 
 The endpoint is a demonstration flow, not customer identity verification.
 Production use requires authentication, authorization, and order ownership
