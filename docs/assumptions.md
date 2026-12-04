@@ -72,3 +72,16 @@ simulated email outbox described below.
   use exponential delays starting at one minute, capped at one hour. Failures
   store a generic error code rather than adapter error contents. Exhausted jobs
   remain in a visible `failed` state.
+
+## Full refunds
+
+- Refunds are synchronous simulations; no real payment provider is called.
+- Only an order in `paid` state with a `succeeded` payment is eligible.
+- The refund amount and currency are copied from the persisted payment. The
+  API accepts no client-supplied amount.
+- Each order and payment can have at most one refund, enforced by unique
+  database constraints. Concurrent/repeated requests after completion receive
+  a conflict response.
+- A successful refund changes the order and payment statuses to `refunded`
+  and records a `succeeded` refund. Original order totals, payment amount,
+  currency, and stock reservations are unchanged.

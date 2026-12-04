@@ -9,7 +9,7 @@ export interface PaymentAttemptResponse {
   payment: {
     id: string;
     orderId: string;
-    status: PaymentOutcome;
+    status: PaymentOutcome | "refunded";
     amountMinor: number;
     currency: string;
     createdAt: string;

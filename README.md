@@ -89,6 +89,15 @@ release stock, failed orders are terminal; retry requires creating a new order.
 Successful payment also inserts one durable confirmation-email outbox record
 within that transaction. The simulation does not call a real payment provider.
 
+## Simulated full refunds
+
+`POST /api/orders/:orderId/refunds` requests a simulated full refund. It accepts
+no amount; the refund amount and currency come from the persisted successful
+payment. A successful refund marks the order and payment `refunded`, records a
+single refund, and preserves the original order and payment amounts. Repeated
+or concurrent refund requests are rejected, and refunded stock is not restored.
+The simulation does not call a real payment provider.
+
 ## Background worker
 
 Run the API and worker in separate terminals:
