@@ -11,8 +11,10 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+backend/src/generated/prisma/
 
 # Agents
 AGENTS.md
 FRONTEND.md
 BACKEND.md
+DATABASE.md
