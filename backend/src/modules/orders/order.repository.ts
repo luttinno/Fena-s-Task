@@ -11,6 +11,7 @@ import {
 } from "./order-calculator.js";
 
 const MAX_DATABASE_INTEGER = 2_147_483_647;
+export const PAYMENT_EXPIRATION_DELAY_MS = 10 * 60 * 1000;
 
 const couponSchema = z
   .object({
@@ -186,6 +187,7 @@ export async function createOrderRecord(
 
         const vatRate = VAT_RATES[customer.deliveryCountry];
         let calculation: OrderCalculation;
+        const createdAt = new Date();
 
         try {
           calculation = calculateOrder(
@@ -252,6 +254,10 @@ export async function createOrderRecord(
             couponCode: coupon?.code ?? null,
             couponDiscountPercentage: coupon?.discountPercentage ?? null,
             couponCategory: coupon?.category ?? null,
+            createdAt,
+            paymentExpiresAt: new Date(
+              createdAt.getTime() + PAYMENT_EXPIRATION_DELAY_MS,
+            ),
             items: {
               create: orderLines.map((item) => ({
                 productId: item.product.id,

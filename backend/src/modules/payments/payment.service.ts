@@ -35,6 +35,12 @@ function toApplicationError(error: PaymentRepositoryError): AppError {
         "ORDER_NOT_PAYABLE",
         "Order cannot be paid in its current state.",
       );
+    case "order_expired":
+      return new AppError(
+        409,
+        "ORDER_EXPIRED",
+        "Order payment window has expired.",
+      );
     case "idempotency_conflict":
       return new AppError(
         409,

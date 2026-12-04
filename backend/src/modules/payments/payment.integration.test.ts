@@ -179,6 +179,12 @@ test("records successful payment and preserves order totals and reserved stock",
   assert.equal(payment.amountMinor, before.totalMinor);
   assert.equal(payment.currency, "GBP");
   assert.equal(payment.status, "succeeded");
+  const email = await prisma.emailOutbox.findUniqueOrThrow({
+    where: { orderId },
+  });
+  assert.equal(email.status, "pending");
+  assert.equal(email.recipientEmail, customerEmail);
+  assert.equal(email.orderTotalMinor, before.totalMinor);
 });
 
 test("failed payment marks the order failed and releases only reserved inventory", async () => {

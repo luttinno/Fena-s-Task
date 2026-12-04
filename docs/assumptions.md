@@ -38,8 +38,8 @@ the application intentionally does not implement reduced rates.
 
 Available stock is reserved when the order is created. Each line stores the
 quantity actually reserved, including when a product permits sales beyond
-available stock. Failed payments release the recorded reservation exactly
-once. Expiration-based releases remain deferred to the expiration milestone.
+available stock. Failed payments and expired orders release the recorded
+reservation transactionally and exactly once.
 
 ## Simulated payment
 
@@ -54,4 +54,21 @@ unchanged. Failure changes it to `payment_failed` and restores each
 `reservedQuantity` in the same transaction that stores the failed payment.
 Because this task requires releasing inventory on failure, a failed order
 cannot be retried; the customer must create a new order. No real payment
-provider or email notification is involved.
+provider is involved; successful payments queue confirmation through the
+simulated email outbox described below.
+
+## Expiration and confirmation email
+
+- Every order persists `paymentExpiresAt` as its creation time plus ten
+  minutes. Expiration workers query the database, so schedules survive API and
+  worker restarts. A payment request that arrives after the deadline first
+  attempts the same atomic expiration and stock release, then rejects payment.
+- Only `pending_payment` orders can expire. A paid order cannot be expired;
+  failed payment orders already release their reservation and are terminal.
+- A successful payment inserts a unique email-outbox row in the same database
+  transaction. The worker simulates delivery and persists a safe preview and
+  outcome; it sends no real email.
+- Email attempts use a two-minute claim lease, retry up to five attempts, and
+  use exponential delays starting at one minute, capped at one hour. Failures
+  store a generic error code rather than adapter error contents. Exhausted jobs
+  remain in a visible `failed` state.

@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
+import { expireOrderInTransaction } from "../orders/order-expiration.repository.js";
 import type { PaymentOutcome } from "./payment.schemas.js";
 
 const MAX_DATABASE_INTEGER = 2_147_483_647;
@@ -7,6 +8,7 @@ const MAX_DATABASE_INTEGER = 2_147_483_647;
 export type PaymentRepositoryErrorCode =
   | "order_not_found"
   | "order_not_payable"
+  | "order_expired"
   | "idempotency_conflict"
   | "payment_already_processed"
   | "payment_conflict"
@@ -70,7 +72,15 @@ async function resolveTransactionConflict(
   }
 
   if (order.status !== "pending_payment") {
+    if (order.status === "expired") {
+      throw new PaymentRepositoryError("order_expired");
+    }
+
     throw new PaymentRepositoryError("order_not_payable");
+  }
+
+  if (order.paymentExpiresAt <= new Date()) {
+    throw new PaymentRepositoryError("order_expired");
   }
 
   throw new PaymentRepositoryError("payment_conflict");
@@ -95,7 +105,7 @@ export async function processPayment(
   }
 
   try {
-    const payment = await prisma.$transaction(
+    const result = await prisma.$transaction(
       async (transaction) => {
         const order = await transaction.order.findUnique({
           where: { id: orderId },
@@ -106,12 +116,34 @@ export async function processPayment(
           throw new PaymentRepositoryError("order_not_found");
         }
 
+        if (order.status === "expired") {
+          throw new PaymentRepositoryError("order_expired");
+        }
+
         if (order.status !== "pending_payment") {
           throw new PaymentRepositoryError("order_not_payable");
         }
 
+        const now = new Date();
+        if (order.paymentExpiresAt <= now) {
+          const expired = await expireOrderInTransaction(
+            transaction,
+            order.id,
+            now,
+          );
+          if (expired) {
+            return { kind: "expired" as const };
+          }
+
+          throw new PaymentRepositoryError("order_not_payable");
+        }
+
         const updatedOrder = await transaction.order.updateMany({
-          where: { id: order.id, status: "pending_payment" },
+          where: {
+            id: order.id,
+            status: "pending_payment",
+            paymentExpiresAt: { gt: now },
+          },
           data: {
             status: outcome === "succeeded" ? "paid" : "payment_failed",
             ...(outcome === "failed" ? { stockReleasedAt: new Date() } : {}),
@@ -119,6 +151,15 @@ export async function processPayment(
         });
 
         if (updatedOrder.count !== 1) {
+          const expired = await expireOrderInTransaction(
+            transaction,
+            order.id,
+            new Date(),
+          );
+          if (expired) {
+            return { kind: "expired" as const };
+          }
+
           throw new PaymentRepositoryError("order_not_payable");
         }
 
@@ -151,7 +192,7 @@ export async function processPayment(
           }
         }
 
-        return transaction.payment.create({
+        const payment = await transaction.payment.create({
           data: {
             orderId: order.id,
             idempotencyKey,
@@ -161,11 +202,28 @@ export async function processPayment(
           },
           include: { order: true },
         });
+        if (outcome === "succeeded") {
+          await transaction.emailOutbox.create({
+            data: {
+              orderId: order.id,
+              recipientEmail: order.customerEmail,
+              customerName: order.customerName,
+              orderTotalMinor: order.totalMinor,
+              currency: order.currency,
+            },
+          });
+        }
+
+        return { kind: "payment" as const, payment };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
 
-    return { payment, replayed: false };
+    if (result.kind === "expired") {
+      throw new PaymentRepositoryError("order_expired");
+    }
+
+    return { payment: result.payment, replayed: false };
   } catch (error) {
     if (error instanceof PaymentRepositoryError) {
       if (error.code === "order_not_payable") {

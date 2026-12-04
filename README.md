@@ -1,8 +1,9 @@
 # Fena Orders Assessment
 
-A TypeScript monorepo for the Fena Orders Assessment. The backend includes the
-initial order creation flow; the frontend and later order lifecycle features
-remain for subsequent milestones.
+A TypeScript monorepo for the Fena Orders Assessment. The backend includes
+order creation, simulated payments, automatic expiration, and a durable
+confirmation-email worker. Frontend and refund features remain for subsequent
+milestones.
 
 ## Prerequisites
 
@@ -63,8 +64,8 @@ returns the product subtotal, discount, post-discount subtotal, VAT, and total
 as integer minor units. It stores customer, product, coupon, and tax snapshots,
 and reserves available stock atomically. Products that allow out-of-stock
 sales may be ordered beyond inventory; each order item records how much stock
-was actually reserved. Failed-payment release is implemented; expiry release
-is deferred to the expiration milestone.
+was actually reserved. Failed payments and expired orders release reserved
+stock transactionally and only once.
 
 Coupon and VAT rules, verified rates, and rounding assumptions are documented
 in [docs/assumptions.md](./docs/assumptions.md).
@@ -85,7 +86,28 @@ changing order totals or reserved stock. A failed attempt marks the payment
 `failed` and order `payment_failed`, restoring only the quantity reserved on
 each line in the same transaction. Since this task requires failed attempts to
 release stock, failed orders are terminal; retry requires creating a new order.
-The simulation does not call a real payment provider.
+Successful payment also inserts one durable confirmation-email outbox record
+within that transaction. The simulation does not call a real payment provider.
+
+## Background worker
+
+Run the API and worker in separate terminals:
+
+```powershell
+npm run dev:backend
+```
+
+```powershell
+npm run dev:worker --workspace @fena/backend
+```
+
+The worker polls Neon for due pending orders and email outbox jobs. Orders
+persist a payment deadline ten minutes after creation; the worker marks overdue
+orders `expired` and restores their reserved stock transactionally. A late
+payment request also triggers expiration if the worker has not run yet.
+Confirmation emails are simulated and recorded in the database; transient
+delivery failures retry up to five times with increasing delays. A worker
+lease allows abandoned processing jobs to be reclaimed after a restart.
 
 The endpoint is a demonstration flow, not customer identity verification.
 Production use requires authentication, authorization, and order ownership
@@ -102,7 +124,7 @@ after the run.
 
 ## Run in development
 
-Open two terminals in the project root:
+Open terminals in the project root:
 
 ```powershell
 npm run dev:backend
