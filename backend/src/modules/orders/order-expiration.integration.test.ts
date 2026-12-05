@@ -199,6 +199,25 @@ test("expired orders reject payment and release stock", async () => {
   assert.equal(payment.body.error?.code, "ORDER_EXPIRED");
   assert.equal(await prisma.payment.count({ where: { orderId } }), 0);
   assert.equal(await stock(), initialStock);
+
+  const detailResponse = await fetch(
+    `${baseUrl}/api/orders/${encodeURIComponent(orderId)}`,
+  );
+  const detail = (await detailResponse.json()) as {
+    data: { status: string; paymentStatus: string | null };
+  };
+  assert.equal(detailResponse.status, 200);
+  assert.equal(detail.data.status, "expired");
+  assert.equal(detail.data.paymentStatus, "expired");
+
+  const listResponse = await fetch(
+    `${baseUrl}/api/orders?search=${encodeURIComponent(orderId)}&status=expired`,
+  );
+  const list = (await listResponse.json()) as {
+    data: { items: Array<{ paymentStatus: string | null }> };
+  };
+  assert.equal(listResponse.status, 200);
+  assert.equal(list.data.items[0].paymentStatus, "expired");
 });
 
 test("payment and expiration racing cannot both win", async () => {

@@ -23,6 +23,7 @@ export function createConfirmationEmail(input: {
   customerName: string;
   totalMinor: number;
   currency: string;
+  items: Array<{ productName: string; quantity: number }>;
 }): ConfirmationEmail {
   return {
     to: input.recipientEmail,
@@ -31,6 +32,8 @@ export function createConfirmationEmail(input: {
       `Hello ${input.customerName},`,
       "",
       `Your order ${input.orderId} has been paid successfully.`,
+      "Items:",
+      ...input.items.map((item) => `- ${item.productName} x ${item.quantity}`),
       `Total: ${formatMinorAmount(input.totalMinor, input.currency)}`,
     ].join("\n"),
   };

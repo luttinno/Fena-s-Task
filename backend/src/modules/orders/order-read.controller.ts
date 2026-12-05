@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AppError } from "../../shared/http/app-error.js";
 import {
   findOrder,
+  getOrderPaymentStatus,
   listOrders,
   listProducts,
 } from "./order-read.repository.js";
@@ -74,7 +75,10 @@ export const getOrderController: RequestHandler = async (request, response) => {
     data: {
       ...toResponse(order),
       paymentExpiresAt: order.paymentExpiresAt.toISOString(),
-      paymentStatus: order.payment?.status ?? null,
+      paymentStatus: getOrderPaymentStatus(
+        order.status,
+        order.payment?.status ?? null,
+      ),
       refundStatus: order.refund?.status ?? null,
     },
   });

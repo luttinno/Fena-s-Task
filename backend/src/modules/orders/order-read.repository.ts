@@ -1,5 +1,16 @@
 import { prisma } from "../../db/prisma.js";
-import type { OrderStatus, Prisma } from "../../generated/prisma/client.js";
+import type {
+  OrderStatus,
+  PaymentStatus,
+  Prisma,
+} from "../../generated/prisma/client.js";
+
+export function getOrderPaymentStatus(
+  orderStatus: OrderStatus,
+  paymentStatus: PaymentStatus | null,
+): PaymentStatus | "expired" | null {
+  return paymentStatus ?? (orderStatus === "expired" ? "expired" : null);
+}
 
 export async function listProducts(page: number, pageSize: number) {
   const products = await prisma.product.findMany({
@@ -73,7 +84,10 @@ export async function listOrders(
       id: order.id,
       customerName: order.customerName,
       status: order.status,
-      paymentStatus: order.payment?.status ?? null,
+      paymentStatus: getOrderPaymentStatus(
+        order.status,
+        order.payment?.status ?? null,
+      ),
       currency: order.currency,
       totalMinor: order.totalMinor,
       createdAt: order.createdAt.toISOString(),

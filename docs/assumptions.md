@@ -65,6 +65,10 @@ simulated email outbox described below.
   attempts the same atomic expiration and stock release, then rejects payment.
 - Only `pending_payment` orders can expire. A paid order cannot be expired;
   failed payment orders already release their reservation and are terminal.
+- An unpaid order has no payment-attempt row until a payment is attempted.
+  Once the persisted order status becomes `expired`, order read APIs report
+  `paymentStatus: "expired"` from that terminal status rather than creating a
+  synthetic payment record.
 - A successful payment inserts a unique email-outbox row in the same database
   transaction. The worker simulates delivery and persists a safe preview and
   outcome; it sends no real email.

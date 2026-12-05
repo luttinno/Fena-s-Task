@@ -71,7 +71,16 @@ export async function processEmailOutboxBatch(
     result.claimed += 1;
     const outbox = await prisma.emailOutbox.findUnique({
       where: { claimToken },
-      include: { order: true },
+      include: {
+        order: {
+          include: {
+            items: {
+              orderBy: [{ productName: "asc" }, { id: "asc" }],
+              select: { productName: true, quantity: true },
+            },
+          },
+        },
+      },
     });
 
     if (!outbox) {
@@ -84,6 +93,7 @@ export async function processEmailOutboxBatch(
       customerName: outbox.customerName,
       totalMinor: outbox.orderTotalMinor,
       currency: outbox.currency,
+      items: outbox.order.items,
     });
 
     let deliveryPreview: string;

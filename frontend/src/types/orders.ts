@@ -21,7 +21,7 @@ export type OrderSummary = {
   id: string;
   customerName: string;
   status: OrderStatus;
-  paymentStatus: "succeeded" | "failed" | "refunded" | null;
+  paymentStatus: "succeeded" | "failed" | "refunded" | "expired" | null;
   currency: Currency;
   totalMinor: number;
   createdAt: string;
@@ -57,7 +57,7 @@ export type Order = {
   }>;
   createdAt: string;
   paymentExpiresAt: string;
-  paymentStatus: "succeeded" | "failed" | "refunded" | null;
+  paymentStatus: "succeeded" | "failed" | "refunded" | "expired" | null;
   refundStatus: "pending" | "succeeded" | "failed" | null;
 };
 

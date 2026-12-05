@@ -20,6 +20,7 @@ const suffix = randomUUID().replaceAll("-", "");
 const customerId = `email-test-customer-${suffix}`;
 const customerEmail = `email-${suffix}@example.test`;
 const productId = `email-test-product-${suffix}`;
+const secondProductId = `email-test-accessory-${suffix}`;
 let server: Server;
 let baseUrl: string;
 
@@ -29,7 +30,10 @@ async function createPaidOrder(): Promise<string> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       customerEmail,
-      items: [{ productId, quantity: 1 }],
+      items: [
+        { productId, quantity: 2 },
+        { productId: secondProductId, quantity: 3 },
+      ],
     }),
   });
   const orderBody = (await orderResponse.json()) as ApiResponse;
@@ -92,6 +96,18 @@ before(async () => {
       priceListEurMinor: 1500,
     },
   });
+  await prisma.product.create({
+    data: {
+      id: secondProductId,
+      name: "Email Integration Test Accessory",
+      shortDescription: "Another fictional product for email worker tests.",
+      inStock: 20,
+      allowSellingWhenOutOfStock: false,
+      category: null,
+      priceListGbpMinor: 500,
+      priceListEurMinor: 600,
+    },
+  });
 
   server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -113,7 +129,9 @@ after(async () => {
 
   await prisma.$transaction([
     prisma.order.deleteMany({ where: { customerId } }),
-    prisma.product.deleteMany({ where: { id: productId } }),
+    prisma.product.deleteMany({
+      where: { id: { in: [productId, secondProductId] } },
+    }),
     prisma.customer.deleteMany({ where: { id: customerId } }),
   ]);
   await prisma.$disconnect();
@@ -125,9 +143,11 @@ test("retries failed email delivery with increasing delay then records sent prev
     where: { orderId },
   });
   const calls: ConfirmationEmail[] = [];
+  const idempotencyKeys: string[] = [];
   const sender: EmailSender = {
-    async send(email) {
+    async send(email, idempotencyKey) {
       calls.push(email);
+      idempotencyKeys.push(idempotencyKey);
       if (calls.length === 1) {
         throw new Error("sensitive provider detail must not be persisted");
       }
@@ -140,8 +160,14 @@ test("retries failed email delivery with increasing delay then records sent prev
   const retryState = await prisma.emailOutbox.findUniqueOrThrow({
     where: { orderId },
   });
+  const paidOrder = await prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { payment: true },
+  });
 
   assert.deepEqual(first, { claimed: 1, sent: 0, retried: 1, failed: 0 });
+  assert.equal(paidOrder.status, "paid");
+  assert.equal(paidOrder.payment?.status, "succeeded");
   assert.equal(retryState.status, "pending");
   assert.equal(retryState.attempts, 1);
   assert.equal(retryState.lastError, "SIMULATED_DELIVERY_FAILED");
@@ -169,7 +195,11 @@ test("retries failed email delivery with increasing delay then records sent prev
   assert.equal(calls[1].to, customerEmail);
   assert.ok(calls[1].subject.includes(orderId));
   assert.ok(calls[1].body.includes("Email Integration Test Customer"));
-  assert.ok(calls[1].body.includes("GBP 15.00"));
+  assert.ok(calls[1].body.includes("Email Integration Test Accessory x 3"));
+  assert.ok(calls[1].body.includes("Email Integration Test Product x 2"));
+  assert.ok(calls[1].body.includes("GBP 48.00"));
+  assert.equal(calls[0].body, calls[1].body);
+  assert.deepEqual(idempotencyKeys, [outbox.id, outbox.id]);
 });
 
 test("recovers a claimed email job after its worker lease expires", async () => {

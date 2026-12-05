@@ -1,8 +1,15 @@
 # Fena Orders Assessment
 
-A TypeScript monorepo for the Fena Orders Assessment. The backend includes
-order creation, simulated payments, automatic expiration, and a durable
-confirmation-email worker, full refund simulation, and a React orders dashboard.
+A TypeScript monorepo for the Fena Orders Assessment. It includes a React
+dashboard, an Express API, PostgreSQL persistence through Prisma, and a
+separately runnable background worker. Payments, refunds, and email delivery
+are simulations; no external payment or email provider is connected.
+
+Source repository: [luttinno/Fena-s-Task](https://github.com/luttinno/Fena-s-Task).
+
+See [docs/README.md](./docs/README.md) for the architecture, API reference,
+assessment checklist, assumptions, AI-assisted development note, and
+production-readiness guidance.
 
 ## Prerequisites
 
@@ -144,8 +151,10 @@ Run the backend integration tests against the configured database with:
 npm run test --workspace @fena/backend
 ```
 
-The tests create uniquely named temporary database fixtures and remove them
-after the run.
+The tests write uniquely named temporary fixtures and remove only those
+fixtures after the run. Use a disposable or dedicated test database, never a
+production database. If the test process is interrupted, check for leftover
+fixtures before running the suite again.
 
 ## Run in development
 
@@ -172,6 +181,9 @@ terminal as shown above to process expiration and confirmation emails.
 ```powershell
 npm run typecheck
 npm run build
+npm run db:validate --workspace @fena/backend
+npm run db:status --workspace @fena/backend
 ```
 
-See [docs/README.md](./docs/README.md) for the documentation placeholder.
+The migration-status command connects to the configured database and reports
+its migration state. It does not apply migrations.
