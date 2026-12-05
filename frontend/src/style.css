@@ -1,3 +1,6 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
 :root {
   font-family:
     Inter,
@@ -208,14 +211,7 @@ h3 {
   margin: 0;
 }
 .button {
-  border: 1px solid #dfe4ec;
-  border-radius: 7px;
-  padding: 10px 15px;
-  background: #fff;
-  color: #34425a;
-  font-weight: 650;
-  font-size: 13px;
-  white-space: nowrap;
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[7px] border border-[#dfe4ec] bg-white px-[15px] py-[10px] text-[13px] font-semibold text-[#34425a] transition-colors;
 }
 .button:hover:not(:disabled) {
   background: #f6f8fc;
@@ -228,9 +224,20 @@ h3 {
 .button--primary:hover:not(:disabled) {
   background: #405bdd;
 }
+.button--outline {
+  border-color: #526df3;
+  color: #4d65d7;
+}
+.button--danger {
+  border-color: #d65b57;
+  background: #d65b57;
+  color: #fff;
+}
+.button--danger:hover:not(:disabled) {
+  background: #bd4743;
+}
 .button--small {
-  padding: 7px 11px;
-  font-size: 12px;
+  @apply px-[11px] py-[7px] text-[12px];
 }
 .button--selected {
   color: #4d65d7;
@@ -238,7 +245,17 @@ h3 {
   border-color: #dce4ff;
 }
 .button--wide {
-  width: 100%;
+  @apply w-full;
+}
+.loading {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.loading--compact {
+  margin-right: 7px;
+  vertical-align: middle;
 }
 .panel {
   background: #fff;
