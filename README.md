@@ -2,8 +2,7 @@
 
 A TypeScript monorepo for the Fena Orders Assessment. The backend includes
 order creation, simulated payments, automatic expiration, and a durable
-confirmation-email worker. Frontend and refund features remain for subsequent
-milestones.
+confirmation-email worker, full refund simulation, and a React orders dashboard.
 
 ## Prerequisites
 
@@ -122,6 +121,23 @@ The endpoint is a demonstration flow, not customer identity verification.
 Production use requires authentication, authorization, and order ownership
 checks.
 
+## Orders dashboard and read API
+
+The dashboard lists and searches orders, browses products, creates an order
+for an existing customer, and displays the server-calculated summary before a
+simulated payment. Order details refresh while payment is pending. A paid
+order can be fully refunded after confirmation. A failed payment is terminal.
+Creating an order reserves stock and starts its ten-minute payment window.
+
+The dashboard uses `GET /api/products` and `GET /api/orders` with `page` and
+`pageSize` (maximum 100). Both return `data.items`, `data.page`, and
+`data.hasMore`. Orders also accept `search` (order ID, customer name or email)
+and `status` (`pending_payment`, `paid`, `payment_failed`, `expired`, or
+`refunded`). `GET /api/orders/:orderId` returns the order snapshot, payment
+deadline, and current payment/refund statuses. These read endpoints, like the
+write endpoints, are unauthenticated demonstration APIs and expose order data;
+do not deploy them publicly without access control.
+
 Run the backend integration tests against the configured database with:
 
 ```powershell
@@ -145,6 +161,11 @@ npm run dev:frontend
 
 The Vite development server prints its local URL when ready. The backend listens
 on the port configured by `PORT` in `.env` (default: `3000`).
+Vite reads `VITE_API_URL` from the root `.env` and proxies `/api` requests to
+that backend URL in development and preview; no browser CORS configuration is
+needed for that local workflow. For a production deployment, configure the
+web server to reverse-proxy `/api` to the backend. Run the worker in a separate
+terminal as shown above to process expiration and confirmation emails.
 
 ## Verify
 

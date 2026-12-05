@@ -40,7 +40,7 @@ export interface CreatedOrder {
   createdAt: string;
 }
 
-function toResponse(order: CreatedOrderRecord): CreatedOrder {
+export function toResponse(order: CreatedOrderRecord): CreatedOrder {
   let coupon: CreatedOrder["coupon"] = null;
 
   if (order.couponCode !== null) {

@@ -1,0 +1,95 @@
+import { prisma } from "../../db/prisma.js";
+import type { OrderStatus, Prisma } from "../../generated/prisma/client.js";
+
+export async function listProducts(page: number, pageSize: number) {
+  const products = await prisma.product.findMany({
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    skip: (page - 1) * pageSize,
+    take: pageSize + 1,
+    select: {
+      id: true,
+      name: true,
+      shortDescription: true,
+      category: true,
+      inStock: true,
+      allowSellingWhenOutOfStock: true,
+      priceListGbpMinor: true,
+      priceListEurMinor: true,
+    },
+  });
+  return {
+    items: products.slice(0, pageSize).map((product) => ({
+      id: product.id,
+      name: product.name,
+      shortDescription: product.shortDescription,
+      category: product.category,
+      inStock: product.inStock,
+      allowSellingWhenOutOfStock: product.allowSellingWhenOutOfStock,
+      priceList: {
+        gbpMinor: product.priceListGbpMinor,
+        eurMinor: product.priceListEurMinor,
+      },
+    })),
+    page,
+    hasMore: products.length > pageSize,
+  };
+}
+
+export async function listOrders(
+  page: number,
+  pageSize: number,
+  search: string | undefined,
+  status: OrderStatus | undefined,
+) {
+  const where: Prisma.OrderWhereInput = {
+    ...(status ? { status } : {}),
+    ...(search
+      ? {
+          OR: [
+            { id: { contains: search, mode: "insensitive" } },
+            { customerName: { contains: search, mode: "insensitive" } },
+            { customerEmail: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+  const orders = await prisma.order.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * pageSize,
+    take: pageSize + 1,
+    select: {
+      id: true,
+      customerName: true,
+      status: true,
+      currency: true,
+      totalMinor: true,
+      createdAt: true,
+      payment: { select: { status: true } },
+    },
+  });
+  return {
+    items: orders.slice(0, pageSize).map((order) => ({
+      id: order.id,
+      customerName: order.customerName,
+      status: order.status,
+      paymentStatus: order.payment?.status ?? null,
+      currency: order.currency,
+      totalMinor: order.totalMinor,
+      createdAt: order.createdAt.toISOString(),
+    })),
+    page,
+    hasMore: orders.length > pageSize,
+  };
+}
+
+export function findOrder(id: string) {
+  return prisma.order.findUnique({
+    where: { id },
+    include: {
+      items: true,
+      payment: { select: { status: true } },
+      refund: { select: { status: true } },
+    },
+  });
+}

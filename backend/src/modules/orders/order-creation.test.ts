@@ -286,6 +286,79 @@ test("creates an order with integer totals and product snapshots", async () => {
   assert.equal(product.inStock, 18);
 });
 
+test("reads products and an order with server-side search, filtering, and pagination", async () => {
+  const created = await postOrder({
+    customerEmail,
+    items: [{ productId: productIds.stocked, quantity: 1 }],
+  });
+  assert.ok(created.body.data);
+  const id = created.body.data.id;
+
+  const productsResponse = await fetch(
+    `${baseUrl}/api/products?page=1&pageSize=1`,
+  );
+  assert.equal(productsResponse.status, 200);
+  const products = (await productsResponse.json()) as {
+    data: {
+      items: Array<{
+        priceList: { gbpMinor: number | null; eurMinor: number | null };
+      }>;
+      hasMore: boolean;
+    };
+  };
+  assert.equal(products.data.items.length, 1);
+  assert.equal(products.data.hasMore, true);
+  assert.ok("gbpMinor" in products.data.items[0].priceList);
+  assert.ok("eurMinor" in products.data.items[0].priceList);
+
+  const listResponse = await fetch(
+    `${baseUrl}/api/orders?search=${encodeURIComponent(id)}&status=pending_payment&pageSize=1`,
+  );
+  const list = (await listResponse.json()) as {
+    data: {
+      items: Array<{ id: string; paymentStatus: string | null }>;
+      hasMore: boolean;
+    };
+  };
+  assert.equal(listResponse.status, 200);
+  assert.equal(list.data.items.length, 1);
+  assert.equal(list.data.items[0].id, id);
+  assert.equal(list.data.items[0].paymentStatus, null);
+  assert.equal(list.data.hasMore, false);
+
+  const detailResponse = await fetch(
+    `${baseUrl}/api/orders/${encodeURIComponent(id)}`,
+  );
+  const detail = (await detailResponse.json()) as {
+    data: {
+      id: string;
+      paymentExpiresAt: string;
+      paymentStatus: string | null;
+      items: Array<{ productName: string }>;
+    };
+  };
+  assert.equal(detailResponse.status, 200);
+  assert.equal(detail.data.id, id);
+  assert.ok(Number.isFinite(Date.parse(detail.data.paymentExpiresAt)));
+  assert.equal(detail.data.paymentStatus, null);
+  assert.equal(
+    detail.data.items[0].productName,
+    "Integration Test Stocked Product",
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/orders?status=invalid`)).status,
+    400,
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/products?pageSize=101`)).status,
+    400,
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/orders/not-a-real-order`)).status,
+    404,
+  );
+});
+
 test("uses the existing IE customer's EUR currency and product price", async () => {
   const result = await postOrder({
     customerEmail: ieCustomerEmail,
