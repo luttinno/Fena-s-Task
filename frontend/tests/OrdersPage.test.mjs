@@ -23,6 +23,7 @@ test("order rows use the returned order status, with a fallback for unknown stat
       items: statuses.map((status, index) => ({
         id: `order-${index}`,
         customerName: "Example customer",
+        customerEmail: "customer@example.test",
         status,
         paymentStatus: null,
         currency: "GBP",
@@ -38,7 +39,11 @@ test("order rows use the returned order status, with a fallback for unknown stat
     await act(async () => root.render(React.createElement(OrdersPage, { onCreateOrder() {}, onOpenOrder() {} })));
     const rows = [...container.querySelectorAll("tbody tr")];
     assert.deepEqual(rows.map((row) => row.dataset.status), statuses);
-    assert.ok(rows.every((row) => row.cells.length === 7));
+    assert.ok(rows.every((row) => row.cells.length === 6));
+    assert.match(rows[0].textContent, /customer@example\.test/);
+    assert.doesNotMatch(rows[0].textContent, /Example customer/);
+    assert.equal([...container.querySelectorAll("th")].some((header) => header.textContent === "PAYMENT"), false);
+    assert.match(container.querySelector("thead").textContent, /CUSTOMER EMAIL/);
     assert.match(rows[5].textContent, /Unknown status/);
   } finally {
     await act(async () => root.unmount());

@@ -170,8 +170,9 @@ The simulation does not call a real payment provider.
 
 The dashboard lists and searches orders, browses products, creates an order
 for an existing customer, and displays the server-calculated summary before a
-simulated payment. Order details refresh while payment is pending. A paid
-order can be fully refunded after confirmation. A failed payment is terminal.
+simulated payment. The list shows the order status and customer email; payment
+status remains visible in order details, which refresh while payment is pending.
+A paid order can be fully refunded after confirmation. A failed payment is terminal.
 Creating an order reserves stock and starts its ten-minute payment window.
 
 The dashboard uses `GET /api/products` and `GET /api/orders` with `page` and

@@ -72,6 +72,7 @@ export async function listOrders(
     select: {
       id: true,
       customerName: true,
+      customerEmail: true,
       status: true,
       currency: true,
       totalMinor: true,
@@ -83,6 +84,7 @@ export async function listOrders(
     items: orders.slice(0, pageSize).map((order) => ({
       id: order.id,
       customerName: order.customerName,
+      customerEmail: order.customerEmail,
       status: order.status,
       paymentStatus: getOrderPaymentStatus(
         order.status,

@@ -316,13 +316,20 @@ test("reads products and an order with server-side search, filtering, and pagina
   );
   const list = (await listResponse.json()) as {
     data: {
-      items: Array<{ id: string; paymentStatus: string | null }>;
+      items: Array<{
+        id: string;
+        customerName: string;
+        customerEmail: string;
+        paymentStatus: string | null;
+      }>;
       hasMore: boolean;
     };
   };
   assert.equal(listResponse.status, 200);
   assert.equal(list.data.items.length, 1);
   assert.equal(list.data.items[0].id, id);
+  assert.equal(list.data.items[0].customerName, "Integration Test Customer");
+  assert.equal(list.data.items[0].customerEmail, customerEmail.toUpperCase());
   assert.equal(list.data.items[0].paymentStatus, null);
   assert.equal(list.data.hasMore, false);
 

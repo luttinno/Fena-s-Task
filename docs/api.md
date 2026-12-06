@@ -27,6 +27,8 @@ instructions.
 - Paginated list responses contain `data.items`, `data.page`, and
   `data.hasMore`. Order statuses accepted by the list filter are
   `pending_payment`, `paid`, `payment_failed`, `expired`, and `refunded`.
+- Order list items include `customerName` and `customerEmail` from the saved
+  order snapshot, as well as `status` and `paymentStatus`.
 - Payment outcomes are `succeeded` or `failed`. A failed attempt is terminal;
   a successful attempt queues confirmation email work without waiting for its
   processing. Replaying a matching idempotency key returns the stored result.
@@ -44,7 +46,7 @@ instructions.
   and `data.lastSeenAt` (timestamp or null). A heartbeat within 30 seconds is
   running; a missing or stale heartbeat is inactive; a failed check is unknown.
 
-These are unauthenticated assessment endpoints, including email activity and
-its recipient addresses. Email lookup is not identity
+These are unauthenticated assessment endpoints, including order lists and
+email activity with their email addresses. Email lookup is not identity
 verification, and order IDs do not authorize ownership. See
 [production considerations](./production-readiness.md).

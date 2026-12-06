@@ -101,7 +101,9 @@ export function OrdersPage({
                 setPage(1);
               }}
             >
-              <option value="">All statuses</option>
+              <option className="bg-white text-slate-700" value="">
+                All statuses
+              </option>
               {Object.entries(statusLabels).map(([value, label]) => (
                 <option
                   className="bg-white text-slate-700"
@@ -140,9 +142,8 @@ export function OrdersPage({
                   <tr>
                     <th>ORDER</th>
                     <th>DATE</th>
-                    <th>CUSTOMER</th>
+                    <th>CUSTOMER EMAIL</th>
                     <th>STATUS</th>
-                    <th>PAYMENT</th>
                     <th className="align-right">TOTAL</th>
                     <th>
                       <span className="sr-only">Action</span>
@@ -161,15 +162,9 @@ export function OrdersPage({
                         </button>
                       </td>
                       <td>{formatDate(order.createdAt)}</td>
-                      <td>{order.customerName}</td>
-                      <td>
+                      <td>{order.customerEmail}</td>
+                      <td className="pl-0!">
                         <StatusBadge status={order.status} />
-                      </td>
-                      <td>
-                        {order.paymentStatus
-                          ? order.paymentStatus[0].toUpperCase() +
-                            order.paymentStatus.slice(1)
-                          : "Not paid"}
                       </td>
                       <td className="align-right strong">
                         {formatMoney(order.totalMinor, order.currency)}

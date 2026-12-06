@@ -327,6 +327,7 @@ select {
   .status-filter,
   .status-filter::picker(select) {
     appearance: base-select;
+    color: #536074;
   }
   .status-filter::picker(select) {
     border: 1px solid #dfe5ee;

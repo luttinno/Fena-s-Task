@@ -20,6 +20,7 @@ export type Product = {
 export type OrderSummary = {
   id: string;
   customerName: string;
+  customerEmail: string;
   status: OrderStatus;
   paymentStatus: "succeeded" | "failed" | "refunded" | "expired" | null;
   currency: Currency;
