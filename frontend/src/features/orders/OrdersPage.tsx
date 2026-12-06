@@ -3,7 +3,7 @@ import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { LoadingState } from "../../components/ui/LoadingState";
-import { Pagination } from "../../components/ui/Pagination";
+import { Pagination, PageSizeSelector } from "../../components/ui/Pagination";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { listOrders } from "./orders.api";
 import type { OrderPage, OrderStatus } from "../../types/orders";
@@ -124,27 +124,14 @@ export function OrdersPage({
               ))}
             </select>
           </label>
-          <label className="order-page-size">
-            <select
-              aria-label="Orders per page"
-              className="filter-select cursor-pointer font-medium"
-              value={pageSize}
-              onChange={(event) => {
-                setPageSize(Number(event.target.value));
-                setPage(1);
-              }}
-            >
-              <option className="bg-white text-slate-700" value={5}>
-                5
-              </option>
-              <option className="bg-white text-slate-700" value={10}>
-                10
-              </option>
-              <option className="bg-white text-slate-700" value={20}>
-                20
-              </option>
-            </select>
-          </label>
+          <PageSizeSelector
+            label="Orders per page"
+            value={pageSize}
+            onChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
         {loading && (
           <EmptyState>
@@ -220,6 +207,7 @@ export function OrdersPage({
             hasMore={result.hasMore}
             totalPages={Math.ceil(result.total / result.pageSize)}
             pageLimit={10_000}
+            range={{ pageSize: result.pageSize, totalItems: result.total }}
             onChange={setPage}
           />
         )}

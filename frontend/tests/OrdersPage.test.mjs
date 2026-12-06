@@ -59,6 +59,7 @@ test("server pagination supports sizes, direct jumps and page boundaries", async
     assert.doesNotMatch(container.querySelector(".filters").textContent, /Orders per page/);
     assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10 });
     assert.equal(container.querySelectorAll("tbody tr").length, 10);
+    assert.match(container.textContent, /Showing 1–10 of 247/);
     assert.equal(button("Previous").disabled, true);
     assert.equal(button("Next").disabled, false);
     assert.match(container.querySelector('[aria-label="Pagination"]').textContent, /…/);
@@ -70,7 +71,7 @@ test("server pagination supports sizes, direct jumps and page boundaries", async
     assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10 });
 
     await act(async () => {
-      const input = container.querySelector("#order-page-jump");
+      const input = container.querySelector('.pagination-jump input[name="page"]');
       input.value = "10";
       input.form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
     });
@@ -79,6 +80,7 @@ test("server pagination supports sizes, direct jumps and page boundaries", async
     await click("25");
     assert.deepEqual(requests.at(-1), { page: 25, pageSize: 10 });
     assert.equal(container.querySelectorAll("tbody tr").length, 7);
+    assert.match(container.textContent, /Showing 241–247 of 247/);
     assert.equal(button("Next").disabled, true);
 
     for (const size of [5, 20, 10]) {

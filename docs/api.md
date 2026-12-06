@@ -42,6 +42,8 @@ instructions.
   one full refund is allowed per order.
 - Email activity returns `data.items`, `data.page`, `data.hasMore`, and
   `data.summary` with `total`, `sent`, `pending`, and `failed` counts.
+  Jobs and summary counts come from the same database snapshot, ordered by
+  creation time and ID descending.
   `pending` includes pending and processing jobs. Each item contains `id`,
   `orderId`, `recipientEmail`, `status`, `attempts`, `createdAt`,
   `processedAt`, and a sanitized `lastError`. There is no last-attempt timestamp.

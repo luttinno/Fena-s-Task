@@ -23,9 +23,13 @@ export type WorkerStatus = {
 
 export function listEmailActivity(
   page: number,
+  pageSize: number,
   signal: AbortSignal,
 ): Promise<EmailActivity> {
-  const params = new URLSearchParams({ page: String(page), pageSize: "10" });
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
   return apiRequest(`/email-activity?${params}`, { signal });
 }
 

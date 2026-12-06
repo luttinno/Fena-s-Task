@@ -515,10 +515,10 @@ tr:last-child td {
   color: #8793a6;
   font-size: 12px;
 }
-.order-page-size {
+.pagination-page-size {
   margin-left: auto;
 }
-.order-page-size select {
+.pagination-page-size select {
   min-width: 64px;
 }
 .pagination-controls,

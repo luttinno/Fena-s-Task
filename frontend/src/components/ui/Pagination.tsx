@@ -1,18 +1,49 @@
+import { useId } from "react";
 import { Button } from "./Button";
+
+export function PageSizeSelector({
+  value,
+  label,
+  onChange,
+}: {
+  value: number;
+  label: string;
+  onChange: (pageSize: number) => void;
+}) {
+  return (
+    <label className="pagination-page-size">
+      <select
+        aria-label={label}
+        className="filter-select cursor-pointer font-medium"
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      >
+        {[5, 10, 20].map((size) => (
+          <option className="bg-white text-slate-700" value={size} key={size}>
+            {size}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function Pagination({
   page,
   hasMore,
   totalPages,
   pageLimit,
+  range,
   onChange,
 }: {
   page: number;
   hasMore: boolean;
   totalPages?: number;
   pageLimit?: number;
+  range?: { pageSize: number; totalItems: number };
   onChange: (page: number) => void;
 }) {
+  const jumpId = useId();
   const lastAccessiblePage =
     totalPages === undefined
       ? undefined
@@ -40,6 +71,10 @@ export function Pagination({
         {totalPages === 0
           ? "No pages"
           : `Page ${page}${totalPages === undefined ? "" : ` of ${totalPages}`}`}
+        {range &&
+          (range.totalItems === 0
+            ? " · Showing 0 of 0"
+            : ` · Showing ${(page - 1) * range.pageSize + 1}–${Math.min(page * range.pageSize, range.totalItems)} of ${range.totalItems}`)}
       </span>
       {totalPages !== undefined &&
         lastAccessiblePage !== undefined &&
@@ -100,9 +135,9 @@ export function Pagination({
             }
           }}
         >
-          <label htmlFor="order-page-jump">Go to page</label>
+          <label htmlFor={jumpId}>Go to page</label>
           <input
-            id="order-page-jump"
+            id={jumpId}
             name="page"
             type="number"
             min={1}

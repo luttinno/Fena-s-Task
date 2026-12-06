@@ -3,7 +3,7 @@ import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { LoadingState } from "../../components/ui/LoadingState";
-import { Pagination } from "../../components/ui/Pagination";
+import { Pagination, PageSizeSelector } from "../../components/ui/Pagination";
 import { formatDate, getErrorMessage } from "../../utils/format";
 import {
   getWorkerStatus,
@@ -49,6 +49,7 @@ function sameActivity(
 
 export function EmailActivityPage() {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [activity, setActivity] = useState<EmailActivity | null>(null);
   const [worker, setWorker] = useState<WorkerStatus>({
     status: "unknown",
@@ -68,14 +69,23 @@ export function EmailActivityPage() {
 
     async function refresh() {
       const [jobs, status] = await Promise.allSettled([
-        listEmailActivity(page, controller.signal),
+        listEmailActivity(page, pageSize, controller.signal),
         getWorkerStatus(controller.signal),
       ]);
       if (controller.signal.aborted) return;
       if (jobs.status === "fulfilled") {
-        setActivity((previous) =>
-          sameActivity(previous, jobs.value) ? previous : jobs.value,
+        const lastPage = Math.max(
+          1,
+          Math.ceil(jobs.value.summary.total / pageSize),
         );
+        if (page > lastPage) {
+          setSelectedId(null);
+          setPage(lastPage);
+        } else {
+          setActivity((previous) =>
+            sameActivity(previous, jobs.value) ? previous : jobs.value,
+          );
+        }
         setError("");
       } else {
         setError(getErrorMessage(jobs.reason));
@@ -99,7 +109,7 @@ export function EmailActivityPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [page, revision]);
+  }, [page, pageSize, revision]);
 
   const selected = activity?.items.find((item) => item.id === selectedId);
 
@@ -153,6 +163,17 @@ export function EmailActivityPage() {
             <h2>Email jobs</h2>
             <p>Newest jobs first.</p>
           </div>
+        </div>
+        <div className="filters">
+          <PageSizeSelector
+            label="Email jobs per page"
+            value={pageSize}
+            onChange={(size) => {
+              setSelectedId(null);
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
         {error && (
           <div className="panel-message">
@@ -215,6 +236,9 @@ export function EmailActivityPage() {
           <Pagination
             page={page}
             hasMore={activity.hasMore}
+            totalPages={Math.ceil(activity.summary.total / pageSize)}
+            pageLimit={10_000}
+            range={{ pageSize, totalItems: activity.summary.total }}
             onChange={(next) => {
               setSelectedId(null);
               setPage(next);

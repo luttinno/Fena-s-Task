@@ -184,10 +184,10 @@ deadline, and current payment/refund statuses. These read endpoints, like the
 write endpoints, are unauthenticated demonstration APIs and expose order data;
 do not deploy them publicly without access control.
 
-The order list uses server-side pagination, defaults to 10 orders per page,
-and offers 5, 10, or 20 per page. Use the numbered controls or **Go to page**
-to navigate directly. The API also returns the filtered order total and page
-size; see [the API reference](./docs/api.md) for limits.
+The Orders and Email Activity lists use server-side pagination, default to 10
+items per page, and offer 5, 10, or 20 per page. Use the numbered controls or
+**Go to page** to navigate directly. See [the API reference](./docs/api.md)
+for limits and response details.
 
 Run the backend integration tests against the configured database with:
 

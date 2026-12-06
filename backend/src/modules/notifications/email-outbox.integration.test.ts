@@ -184,11 +184,13 @@ test("email activity returns real jobs, totals and stable newest-first paginatio
   const { data } = (await response.json()) as {
     data: {
       items: Array<{
+        id: string;
         orderId: string;
         recipientEmail: string;
         lastError: string | null;
       }>;
       summary: { total: number; sent: number; failed: number; pending: number };
+      page: number;
       hasMore: boolean;
     };
   };
@@ -199,6 +201,7 @@ test("email activity returns real jobs, totals and stable newest-first paginatio
   assert.equal(data.items[0].recipientEmail, customerEmail);
   assert.equal(data.items[1].lastError, "EMAIL_DELIVERY_FAILED");
   assert.equal(data.hasMore, true);
+  assert.equal(data.page, 1);
   assert.ok(data.summary.total >= 3);
   assert.ok(
     data.summary.sent >= 1 &&
@@ -210,11 +213,64 @@ test("email activity returns real jobs, totals and stable newest-first paginatio
     data: { items: Array<{ orderId: string }> };
   };
   assert.equal(body2.data.items[0].orderId, first);
+  await prisma.emailOutbox.updateMany({
+    where: { orderId: { in: [first, second, third] } },
+    data: { createdAt: new Date("2031-01-01T00:00:00Z") },
+  });
+  const expectedIds = (
+    await prisma.emailOutbox.findMany({
+      where: { orderId: { in: [first, second, third] } },
+      select: { id: true },
+    })
+  )
+    .map((job) => job.id)
+    .sort()
+    .reverse();
+  const tiePage1 = await fetch(
+    `${baseUrl}/api/email-activity?page=1&pageSize=2`,
+  );
+  const tiePage2 = await fetch(
+    `${baseUrl}/api/email-activity?page=2&pageSize=2`,
+  );
+  const tieBody1 = (await tiePage1.json()) as {
+    data: {
+      items: Array<{ id: string }>;
+      summary: { total: number };
+      hasMore: boolean;
+    };
+  };
+  const tieBody2 = (await tiePage2.json()) as {
+    data: { items: Array<{ id: string }>; hasMore: boolean };
+  };
+  assert.equal(tieBody1.data.summary.total, 3);
+  assert.deepEqual(
+    tieBody1.data.items.map((item) => item.id),
+    expectedIds.slice(0, 2),
+  );
+  assert.deepEqual(
+    tieBody2.data.items.map((item) => item.id),
+    expectedIds.slice(2),
+  );
+  assert.equal(tieBody1.data.hasMore, true);
+  assert.equal(tieBody2.data.hasMore, false);
   const invalid = await fetch(`${baseUrl}/api/email-activity?page=0`);
   assert.equal(invalid.status, 400);
   await prisma.order.deleteMany({
     where: { id: { in: [first, second, third] } },
   });
+  const empty = await fetch(`${baseUrl}/api/email-activity?page=1&pageSize=10`);
+  const emptyBody = (await empty.json()) as {
+    data: {
+      items: unknown[];
+      page: number;
+      hasMore: boolean;
+      summary: { total: number };
+    };
+  };
+  assert.equal(emptyBody.data.page, 1);
+  assert.equal(emptyBody.data.summary.total, 0);
+  assert.deepEqual(emptyBody.data.items, []);
+  assert.equal(emptyBody.data.hasMore, false);
 });
 
 test("worker status uses a shared recent heartbeat and becomes inactive when stale", async () => {
