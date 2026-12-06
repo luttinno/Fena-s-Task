@@ -195,7 +195,7 @@ worker heartbeat; stop any workers and start with no heartbeat in that database.
 If the test process is interrupted, check for leftover fixtures before running
 the suite again.
 
-Run the frontend Email Activity tests with:
+Run the frontend Email Activity and payment feedback tests with:
 
 ```powershell
 npm run test --workspace @fena/frontend

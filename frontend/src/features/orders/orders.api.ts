@@ -33,7 +33,7 @@ export function attemptPayment(
   id: string,
   outcome: "succeeded" | "failed",
   key: string,
-): Promise<{ payment: { status: string } }> {
+): Promise<{ payment: { status: "succeeded" | "failed" | "refunded" } }> {
   return apiRequest(`/orders/${encodeURIComponent(id)}/payments/attempt`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": key },

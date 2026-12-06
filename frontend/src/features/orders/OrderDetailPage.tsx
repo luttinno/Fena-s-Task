@@ -7,7 +7,7 @@ import { StatusBadge } from "../../components/ui/StatusBadge";
 import { attemptPayment, getOrder, requestRefund } from "./orders.api";
 import type { Order } from "../../types/orders";
 import { formatDate, formatMoney, getErrorMessage } from "../../utils/format";
-import { notifySuccess } from "../../services/notifications";
+import { notifyError, notifySuccess } from "../../services/notifications";
 
 type PaymentOutcome = "succeeded" | "failed";
 type OrderAction = PaymentOutcome | "refund";
@@ -77,15 +77,25 @@ export function OrderDetailPage({
         const key = keys.current[action] ?? crypto.randomUUID();
         keys.current[action] = key;
         const result = await attemptPayment(id, action, key);
-        const message =
-          result.payment.status === "succeeded"
-            ? "Payment succeeded (simulation)."
-            : "Payment failed (simulation). This order cannot be retried.";
-        setNotice(message);
-        notifySuccess(message);
+        if (result.payment.status === "succeeded") {
+          const message = "Payment succeeded (simulation).";
+          setNotice(message);
+          notifySuccess(message);
+        } else {
+          const message =
+            result.payment.status === "failed"
+              ? "Payment failed (simulation). This order cannot be retried."
+              : result.payment.status === "refunded"
+                ? "This payment has already been refunded."
+                : "Payment status could not be confirmed. Refresh the order.";
+          setActionError(message);
+          notifyError(message);
+        }
       }
     } catch (cause) {
-      setActionError(getErrorMessage(cause));
+      const message = getErrorMessage(cause);
+      setActionError(message);
+      if (action !== "refund") notifyError(message);
     } finally {
       busyRef.current = false;
       setBusy(false);
