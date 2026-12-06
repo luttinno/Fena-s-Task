@@ -151,10 +151,10 @@ export function OrdersPage({
                 </thead>
                 <tbody>
                   {result.items.map((order) => (
-                    <tr key={order.id}>
+                    <tr key={order.id} data-status={order.status}>
                       <td>
                         <button
-                          className="text-link order-id"
+                          className="p-0 border-0 bg-transparent text-[#536074] font-semibold text-left order-id"
                           onClick={() => onOpenOrder(order.id)}
                         >
                           #{order.id}

@@ -11,7 +11,10 @@ const statusLabels: Record<OrderStatus, string> = {
 export function StatusBadge({ status }: { status: OrderStatus }) {
   return (
     <span className={`badge badge--${status}`}>
-      <span aria-hidden="true">●</span> {statusLabels[status]}
+      <span aria-hidden="true">●</span>{" "}
+      {Object.hasOwn(statusLabels, status)
+        ? statusLabels[status]
+        : "Unknown status"}
     </span>
   );
 }

@@ -2,6 +2,10 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
+  --status-paid-background: #e8f7ef;
+  --status-pending-background: #fff6df;
+  --status-failed-background: #fdf0ef;
+  --status-refunded-background: #edf0fb;
   font-family:
     Inter,
     ui-sans-serif,
@@ -401,6 +405,45 @@ td {
   color: #68758a;
   white-space: nowrap;
 }
+.orders-panel tbody tr {
+  --order-row-background: #f8f9fb;
+}
+.orders-panel tbody tr[data-status="paid"] {
+  --order-row-background: var(--status-paid-background);
+}
+.orders-panel tbody tr[data-status="payment_failed"],
+.orders-panel tbody tr[data-status="expired"] {
+  --order-row-background: var(--status-failed-background);
+}
+.orders-panel tbody tr[data-status="pending_payment"] {
+  --order-row-background: var(--status-pending-background);
+}
+.orders-panel tbody tr[data-status="refunded"] {
+  --order-row-background: var(--status-refunded-background);
+}
+.orders-panel tbody td {
+  background-color: var(--order-row-background);
+  color: #536074;
+}
+.orders-panel tbody .text-link {
+  color: #3654c4;
+}
+.orders-panel tbody .badge {
+  color: #536074;
+}
+.orders-panel tbody .badge--paid {
+  color: #126645;
+}
+.orders-panel tbody .badge--pending_payment {
+  color: #795500;
+}
+.orders-panel tbody .badge--payment_failed,
+.orders-panel tbody .badge--expired {
+  color: #913c3c;
+}
+.orders-panel tbody .badge--refunded {
+  color: #5365a1;
+}
 tr:last-child td {
   border-bottom: 0;
 }
@@ -447,20 +490,20 @@ tr:last-child td {
 }
 .badge--paid {
   color: #16835d;
-  background: #e8f7ef;
+  background: var(--status-paid-background);
 }
 .badge--pending_payment {
   color: #a97819;
-  background: #fff6df;
+  background: var(--status-pending-background);
 }
 .badge--payment_failed,
 .badge--expired {
   color: #b35352;
-  background: #fdf0ef;
+  background: var(--status-failed-background);
 }
 .badge--refunded {
   color: #5365a1;
-  background: #edf0fb;
+  background: var(--status-refunded-background);
 }
 .pagination {
   display: flex;
