@@ -15,10 +15,12 @@ production-readiness guidance.
 
 - Node.js 22.12 or newer
 - npm 10 or newer
+- Your own PostgreSQL database, such as a dedicated Neon database
 
 ## Setup
 
-From the project root:
+From the project root in PowerShell, create a local environment file if one
+does not already exist and install dependencies:
 
 ```powershell
 if (-not (Test-Path .env)) {
@@ -27,14 +29,20 @@ if (-not (Test-Path .env)) {
 npm install
 ```
 
+On macOS or Linux, use `if [ ! -e .env ]; then cp .env.example .env; fi`
+instead of the PowerShell copy command, then run `npm install`.
+
 ## Database
 
-Set `DATABASE_URL` in the root `.env` to your Neon PostgreSQL connection string.
-The Prisma configuration loads this root file; `.env.example` contains only a
-safe placeholder. Use `sslmode=verify-full` for Neon, as described in
-[deployment preparation](./docs/production-readiness.md#migrations). Keep the
-real `.env` local and never replace it with the example file. Generate and
-validate the client/schema with:
+Open the root `.env` in a text editor and replace the example `DATABASE_URL`
+with your own database connection string. For Neon, copy the connection string
+from your database's **Connect** dialog and use `sslmode=verify-full` in its
+query parameters. Keep any other required connection parameters. See
+[TLS configuration](./docs/production-readiness.md#migrations) for details.
+The example URL is only a placeholder; keep your `.env` private and never commit
+it. The API, worker, and Prisma commands use this same root file.
+
+Generate and validate the client/schema with:
 
 ```powershell
 npm run db:generate --workspace @fena/backend
@@ -52,6 +60,38 @@ The seed uses deterministic `example.test` customer records and development
 products. It is safe to rerun: existing fixture records and their stock are not
 overwritten. Use `db:migrate:dev` to create future development migrations;
 `db:status` checks the migration state.
+
+## Run locally
+
+After database setup, open **three separate terminals**, each in the project
+root, and leave all three running:
+
+1. Backend API:
+   ```powershell
+   npm run dev:backend
+   ```
+2. Background worker:
+   ```powershell
+   npm run dev:worker --workspace @fena/backend
+   ```
+3. Frontend:
+   ```powershell
+   npm run dev:frontend
+   ```
+
+Open the local URL printed by Vite in your browser. The API uses `PORT` from
+`.env` (default `3000`); the frontend development proxy uses `VITE_API_URL`
+(default `http://localhost:3000`). If you change the API port, update the
+proxy URL to match. The worker prints `Background worker started` after it
+connects to the database. Press Ctrl+C in each terminal to stop its process.
+
+**Keep the worker running** for automatic expiration and confirmation email
+processing. It expires unpaid orders after their ten-minute deadline, releases
+their reserved stock, and processes queued confirmation emails. Emails are
+simulated, not sent externally; failures retry with increasing delays, up to
+five attempts in total. The worker catches up on due work after a restart. A
+late payment request also checks expiration if the worker has not run yet.
+See [architecture](./docs/architecture.md) for details.
 
 ## Order creation API
 
@@ -106,30 +146,6 @@ single refund, and preserves the original order and payment amounts. Repeated
 or concurrent refund requests are rejected, and refunded stock is not restored.
 The simulation does not call a real payment provider.
 
-## Background worker
-
-Run the API and worker in separate terminals:
-
-```powershell
-npm run dev:backend
-```
-
-```powershell
-npm run dev:worker --workspace @fena/backend
-```
-
-The worker polls Neon for due pending orders and email outbox jobs. Orders
-persist a payment deadline ten minutes after creation; the worker marks overdue
-orders `expired` and restores their reserved stock transactionally. A late
-payment request also triggers expiration if the worker has not run yet.
-Confirmation emails are simulated and recorded in the database; transient
-delivery failures retry up to five times with increasing delays. A worker
-lease allows abandoned processing jobs to be reclaimed after a restart.
-
-The endpoint is a demonstration flow, not customer identity verification.
-Production use requires authentication, authorization, and order ownership
-checks.
-
 ## Orders dashboard and read API
 
 The dashboard lists and searches orders, browses products, creates an order
@@ -157,27 +173,6 @@ The tests write uniquely named temporary fixtures and remove only those
 fixtures after the run. Use a disposable or dedicated test database, never a
 production database. If the test process is interrupted, check for leftover
 fixtures before running the suite again.
-
-## Run in development
-
-Open terminals in the project root:
-
-```powershell
-npm run dev:backend
-```
-
-```powershell
-npm run dev:frontend
-```
-
-The Vite development server prints its local URL when ready. The backend listens
-on the port configured by `PORT` in `.env` (default: `3000`).
-Vite reads `VITE_API_URL` from the root `.env` and proxies `/api` requests to
-that backend URL in development and preview; no browser CORS configuration is
-needed for that local workflow. For Render and Vercel preparation, including the
-configurable `/api` rewrite, see
-[deployment preparation](./docs/production-readiness.md). Run the worker in a
-separate terminal as shown above to process expiration and confirmation emails.
 
 ## Verify
 
