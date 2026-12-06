@@ -43,8 +43,8 @@ flowchart LR
 
 | Component | Responsibility | Assessment status |
 | --- | --- | --- |
-| React frontend and `/api` routing | Customer order flows; route API traffic over HTTPS | Frontend and configurable Vercel rewrite are implemented; deployment is not |
-| API service replicas | Validate requests and enforce transactional business rules | API is implemented locally; Render deployment is not |
+| React frontend and `/api` routing | Customer order flows; route API traffic over HTTPS | Frontend and static Vercel rewrite are implemented |
+| API service replicas | Validate requests and enforce transactional business rules | API is implemented; replica deployment and operation require platform configuration |
 | Neon PostgreSQL | Persist catalog, orders, financial snapshots, payments, refunds, and jobs | PostgreSQL persistence and migrations are implemented |
 | Worker replicas | Expire due orders and claim/retry outbox messages independently of requests | Local worker is implemented; production operation is not deployed |
 | Payment and email providers | Process real payment and email delivery | Simulated locally; real integrations are not required for this assessment |

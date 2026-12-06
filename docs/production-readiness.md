@@ -1,7 +1,7 @@
 # Deployment preparation and limitations
 
-Deployment is optional for the assessment. Nothing here has been deployed or
-provisioned. Payments, refunds and email delivery are simulations.
+Deployment is optional for the assessment. Payments, refunds and email delivery
+are simulations.
 
 ## Render API and worker
 
@@ -39,11 +39,10 @@ Import the same repository with project root directory `frontend`, allow build
 access to files outside that directory for the root workspace lockfile, and
 select the Vite framework preset and Node 22 or newer. Use the workspace-aware install
 command `npm ci --include=dev --workspace @fena/frontend`, build command
-`npm run build`, and output directory `dist`. Set the build environment
-variable `RENDER_API_ORIGIN` to the Render API's HTTPS origin, for example
-`https://your-api.onrender.com`, with no path or credentials. Set it for each
-Vercel environment used and redeploy after changing it. The configuration
-fails if it is missing or invalid.
+`npm run build`, and output directory `dist`. The static rewrite in
+`frontend/vercel.json` targets `https://fena-orders-api.onrender.com`.
+Change that destination and redeploy if the backend origin changes;
+`RENDER_API_ORIGIN` is no longer used.
 
 The Vercel rewrite forwards `/api/*` to that origin with `/api` preserved.
 The browser continues using same-origin relative URLs; Vite's local proxy and
