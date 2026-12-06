@@ -319,6 +319,35 @@ input::placeholder {
 select {
   min-width: 155px;
 }
+@supports (appearance: base-select) {
+  .status-filter,
+  .status-filter::picker(select) {
+    appearance: base-select;
+  }
+  .status-filter::picker(select) {
+    border: 1px solid #dfe5ee;
+    border-radius: 10px;
+    padding: 5px;
+    margin-top: 6px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(27, 44, 80, 0.14);
+  }
+  .status-filter option {
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: #35435b;
+    cursor: pointer;
+  }
+  .status-filter option:hover,
+  .status-filter option:focus {
+    background: #f0f4ff;
+  }
+  .status-filter option:checked {
+    background: #e8eeff;
+    color: #304c9b;
+    font-weight: 600;
+  }
+}
 .search-field {
   display: flex;
   align-items: center;
@@ -335,6 +364,18 @@ select {
   width: 100%;
   min-width: 0;
   font-size: 13px;
+}
+.search-field input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+@supports selector(:has(*)) {
+  .search-field:has(input:focus-visible) {
+    outline: 3px solid #adc1ff;
+    outline-offset: 2px;
+  }
+  .search-field input:focus-visible {
+    outline: none;
+  }
 }
 .table-scroll {
   overflow-x: auto;

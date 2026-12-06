@@ -94,6 +94,7 @@ export function OrdersPage({
           <label>
             <span className="sr-only">Filter by order status</span>
             <select
+              className="status-filter cursor-pointer font-medium"
               value={status}
               onChange={(event) => {
                 setStatus(event.target.value);
@@ -102,7 +103,11 @@ export function OrdersPage({
             >
               <option value="">All statuses</option>
               {Object.entries(statusLabels).map(([value, label]) => (
-                <option value={value} key={value}>
+                <option
+                  className="bg-white text-slate-700"
+                  value={value}
+                  key={value}
+                >
                   {label}
                 </option>
               ))}
