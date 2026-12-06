@@ -5,6 +5,7 @@ import { loadEnvFile } from "node:process";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, env } from "prisma/config";
+import { prismaDatasourceUrl } from "./prisma-url.js";
 
 const backendDirectory = fileURLToPath(new URL(".", import.meta.url));
 const rootEnvPath = resolve(backendDirectory, "../.env");
@@ -20,6 +21,6 @@ export default defineConfig({
     seed: "tsx src/db/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    url: prismaDatasourceUrl(env("DATABASE_URL")),
   },
 });

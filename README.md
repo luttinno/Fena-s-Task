@@ -31,8 +31,10 @@ npm install
 
 Set `DATABASE_URL` in the root `.env` to your Neon PostgreSQL connection string.
 The Prisma configuration loads this root file; `.env.example` contains only a
-safe placeholder. Keep the real `.env` local and never replace it with the
-example file. Generate and validate the client/schema with:
+safe placeholder. Use `sslmode=verify-full` for Neon, as described in
+[deployment preparation](./docs/production-readiness.md#migrations). Keep the
+real `.env` local and never replace it with the example file. Generate and
+validate the client/schema with:
 
 ```powershell
 npm run db:generate --workspace @fena/backend
@@ -172,9 +174,10 @@ The Vite development server prints its local URL when ready. The backend listens
 on the port configured by `PORT` in `.env` (default: `3000`).
 Vite reads `VITE_API_URL` from the root `.env` and proxies `/api` requests to
 that backend URL in development and preview; no browser CORS configuration is
-needed for that local workflow. For a production deployment, configure the
-web server to reverse-proxy `/api` to the backend. Run the worker in a separate
-terminal as shown above to process expiration and confirmation emails.
+needed for that local workflow. For Render and Vercel preparation, including the
+configurable `/api` rewrite, see
+[deployment preparation](./docs/production-readiness.md). Run the worker in a
+separate terminal as shown above to process expiration and confirmation emails.
 
 ## Verify
 
@@ -183,6 +186,7 @@ npm run typecheck
 npm run build
 npm run db:validate --workspace @fena/backend
 npm run db:status --workspace @fena/backend
+node --test frontend/vercel.test.mjs
 ```
 
 The migration-status command connects to the configured database and reports
