@@ -1,15 +1,35 @@
 import { prisma } from "./db/prisma.js";
 import { simulatedEmailSender } from "./modules/notifications/email.adapter.js";
 import { processEmailOutboxBatch } from "./modules/notifications/email-outbox.repository.js";
+import { recordWorkerHeartbeat } from "./modules/notifications/worker-heartbeat.js";
 import { expireDueOrders } from "./modules/orders/order-expiration.service.js";
 
 const POLL_INTERVAL_MS = 5_000;
 let isRunning = true;
 let isShuttingDown = false;
 let activeIteration: Promise<void> | null = null;
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let heartbeatPending: Promise<void> | null = null;
 
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function sendHeartbeat(): void {
+  if (heartbeatPending || !isRunning) return;
+  heartbeatPending = recordWorkerHeartbeat()
+    .catch((error: unknown) => {
+      process.stderr.write(
+        `${JSON.stringify({
+          level: "error",
+          message: "Worker heartbeat failed",
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        })}\n`,
+      );
+    })
+    .finally(() => {
+      heartbeatPending = null;
+    });
 }
 
 async function runWorkerIteration(): Promise<void> {
@@ -35,10 +55,13 @@ async function runWorkerIteration(): Promise<void> {
 
 async function runWorker(): Promise<void> {
   await prisma.$connect();
+  if (!isRunning) return;
   process.stdout.write(
     `${JSON.stringify({ level: "info", message: "Background worker started" })}\n`,
   );
 
+  sendHeartbeat();
+  heartbeatTimer = setInterval(sendHeartbeat, POLL_INTERVAL_MS);
   while (isRunning) {
     activeIteration = runWorkerIteration().catch((error: unknown) => {
       const errorName = error instanceof Error ? error.name : "UnknownError";
@@ -66,7 +89,9 @@ async function shutdown(): Promise<void> {
 
   isShuttingDown = true;
   isRunning = false;
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
   await activeIteration;
+  await heartbeatPending;
   await prisma.$disconnect();
   process.stdout.write(
     `${JSON.stringify({ level: "info", message: "Background worker stopped" })}\n`,

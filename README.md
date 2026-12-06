@@ -93,6 +93,26 @@ five attempts in total. The worker catches up on due work after a restart. A
 late payment request also checks expiration if the worker has not run yet.
 See [architecture](./docs/architecture.md) for details.
 
+### Email Activity
+
+Open **Email Activity** in the navigation to see real confirmation-email jobs,
+their counts, status, attempts, timestamps, and any safe error code. Select
+**View** for details. The page refreshes about every eight seconds. Email
+delivery is simulated: no actual emails are sent.
+
+To check processing locally, create an order and simulate a successful payment.
+With the worker running, its email job should appear and change to `sent`.
+The worker status shows **Running** when a recent database heartbeat exists,
+**Not currently running** when none is recent, and **Unknown** if the status
+cannot be checked. Stopping the last worker can take up to 30 seconds to show
+as inactive. A heartbeat indicates process liveness, not successful job
+processing. A hosted demo may show an inactive worker if its separate worker
+service is not running; existing jobs remain visible.
+
+Email Activity exposes recipient addresses through an unauthenticated API.
+Use fictional data and protect both the frontend and direct API URL as described
+in [deployment guidance](./docs/production-readiness.md#temporary-demo-safety).
+
 ## Order creation API
 
 `POST /api/orders` accepts an existing customer's email and one or more
@@ -169,10 +189,17 @@ Run the backend integration tests against the configured database with:
 npm run test --workspace @fena/backend
 ```
 
-The tests write uniquely named temporary fixtures and remove only those
-fixtures after the run. Use a disposable or dedicated test database, never a
-production database. If the test process is interrupted, check for leftover
-fixtures before running the suite again.
+Use a disposable test database, never a production or active development
+database. Tests create and remove temporary fixtures and exercise the shared
+worker heartbeat; stop any workers and start with no heartbeat in that database.
+If the test process is interrupted, check for leftover fixtures before running
+the suite again.
+
+Run the frontend Email Activity tests with:
+
+```powershell
+npm run test --workspace @fena/frontend
+```
 
 ## Verify
 

@@ -14,6 +14,8 @@ instructions.
 | `GET /api/orders/:orderId` | Order snapshot, payment deadline, and payment/refund statuses. |
 | `POST /api/orders/:orderId/payments/attempt` | Simulate a payment outcome; requires an `Idempotency-Key` header. |
 | `POST /api/orders/:orderId/refunds` | Request a simulated full refund; clients cannot provide a refund amount. |
+| `GET /api/email-activity` | Read newest-first outbox jobs and summary counts; accepts `page` (1–10,000) and `pageSize` (1–100), defaulting to 1 and 20. |
+| `GET /api/worker-status` | Read the worker heartbeat status. |
 | `GET /api/health` | Process health. |
 | `GET /api/ready` | Database readiness. |
 
@@ -33,7 +35,16 @@ instructions.
   expired unpaid order has no payment-attempt record.
 - Refunds are permitted only for paid orders with a successful payment. Only
   one full refund is allowed per order.
+- Email activity returns `data.items`, `data.page`, `data.hasMore`, and
+  `data.summary` with `total`, `sent`, `pending`, and `failed` counts.
+  `pending` includes pending and processing jobs. Each item contains `id`,
+  `orderId`, `recipientEmail`, `status`, `attempts`, `createdAt`,
+  `processedAt`, and a sanitized `lastError`. There is no last-attempt timestamp.
+- Worker status returns `data.status` (`running`, `inactive`, or `unknown`)
+  and `data.lastSeenAt` (timestamp or null). A heartbeat within 30 seconds is
+  running; a missing or stale heartbeat is inactive; a failed check is unknown.
 
-These are unauthenticated assessment endpoints. Email lookup is not identity
+These are unauthenticated assessment endpoints, including email activity and
+its recipient addresses. Email lookup is not identity
 verification, and order IDs do not authorize ownership. See
 [production considerations](./production-readiness.md).

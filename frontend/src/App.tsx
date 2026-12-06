@@ -3,10 +3,12 @@ import { AppNotifications } from "./components/feedback/AppNotifications";
 import { OrderDetailPage } from "./features/orders/OrderDetailPage";
 import { OrdersPage } from "./features/orders/OrdersPage";
 import { ProductsPage } from "./features/products/ProductsPage";
+import { EmailActivityPage } from "./features/email-activity/EmailActivityPage";
 
 type Screen =
   | { name: "orders" }
   | { name: "products" }
+  | { name: "email-activity" }
   | { name: "detail"; id: string };
 
 function currentScreen(): Screen {
@@ -18,7 +20,9 @@ function currentScreen(): Screen {
       return { name: "orders" };
     }
   }
-  return hash === "#/products" ? { name: "products" } : { name: "orders" };
+  if (hash === "#/products") return { name: "products" };
+  if (hash === "#/email-activity") return { name: "email-activity" };
+  return { name: "orders" };
 }
 
 function navigate(path: string) {
@@ -50,11 +54,24 @@ export default function App() {
           <div className="workspace-label">WORKSPACE</div>
           <nav aria-label="Main navigation">
             <button
-              className={`nav-link ${screen.name !== "products" ? "active" : ""}`}
-              aria-current={screen.name !== "products" ? "page" : undefined}
+              className={`nav-link ${screen.name === "orders" || screen.name === "detail" ? "active" : ""}`}
+              aria-current={
+                screen.name === "orders" || screen.name === "detail"
+                  ? "page"
+                  : undefined
+              }
               onClick={() => navigate("/orders")}
             >
               <span aria-hidden="true">▤</span> Orders
+            </button>
+            <button
+              className={`nav-link ${screen.name === "email-activity" ? "active" : ""}`}
+              aria-current={
+                screen.name === "email-activity" ? "page" : undefined
+              }
+              onClick={() => navigate("/email-activity")}
+            >
+              <span aria-hidden="true">✉</span> Email Activity
             </button>
             <button
               className={`nav-link ${screen.name === "products" ? "active" : ""}`}
@@ -91,6 +108,8 @@ export default function App() {
                   navigate(`/orders/${encodeURIComponent(id)}`)
                 }
               />
+            ) : screen.name === "email-activity" ? (
+              <EmailActivityPage />
             ) : (
               <OrderDetailPage
                 key={screen.id}

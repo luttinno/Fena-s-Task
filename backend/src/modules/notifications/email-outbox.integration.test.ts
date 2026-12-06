@@ -10,6 +10,7 @@ import {
   EMAIL_MAX_ATTEMPTS,
   processEmailOutboxBatch,
 } from "./email-outbox.repository.js";
+import { getWorkerStatus, recordWorkerHeartbeat } from "./worker-heartbeat.js";
 
 interface ApiResponse {
   data?: { id: string };
@@ -23,6 +24,7 @@ const productId = `email-test-product-${suffix}`;
 const secondProductId = `email-test-accessory-${suffix}`;
 let server: Server;
 let baseUrl: string;
+let heartbeatFixtureCreated = false;
 
 async function createPaidOrder(): Promise<string> {
   const orderResponse = await fetch(`${baseUrl}/api/orders`, {
@@ -75,6 +77,11 @@ async function createPaidOrder(): Promise<string> {
 
 before(async () => {
   await prisma.$connect();
+  assert.equal(
+    await prisma.workerHeartbeat.count({ where: { id: "background-worker" } }),
+    0,
+    "Use a disposable test database without a worker heartbeat.",
+  );
   await prisma.customer.create({
     data: {
       id: customerId,
@@ -89,7 +96,7 @@ before(async () => {
       id: productId,
       name: "Email Integration Test Product",
       shortDescription: "Fictional product for email worker tests.",
-      inStock: 20,
+      inStock: 50,
       allowSellingWhenOutOfStock: false,
       category: null,
       priceListGbpMinor: 1250,
@@ -101,7 +108,7 @@ before(async () => {
       id: secondProductId,
       name: "Email Integration Test Accessory",
       shortDescription: "Another fictional product for email worker tests.",
-      inStock: 20,
+      inStock: 50,
       allowSellingWhenOutOfStock: false,
       category: null,
       priceListGbpMinor: 500,
@@ -128,6 +135,13 @@ after(async () => {
   }
 
   await prisma.$transaction([
+    ...(heartbeatFixtureCreated
+      ? [
+          prisma.workerHeartbeat.deleteMany({
+            where: { id: "background-worker" },
+          }),
+        ]
+      : []),
     prisma.order.deleteMany({ where: { customerId } }),
     prisma.product.deleteMany({
       where: { id: { in: [productId, secondProductId] } },
@@ -135,6 +149,98 @@ after(async () => {
     prisma.customer.deleteMany({ where: { id: customerId } }),
   ]);
   await prisma.$disconnect();
+});
+
+test("email activity returns real jobs, totals and stable newest-first pagination", async () => {
+  const first = await createPaidOrder();
+  const second = await createPaidOrder();
+  const third = await createPaidOrder();
+  await Promise.all([
+    prisma.emailOutbox.update({
+      where: { orderId: first },
+      data: {
+        createdAt: new Date("2030-01-01T00:00:00Z"),
+        status: "sent",
+        processedAt: new Date("2030-01-01T00:01:00Z"),
+      },
+    }),
+    prisma.emailOutbox.update({
+      where: { orderId: second },
+      data: {
+        createdAt: new Date("2030-01-02T00:00:00Z"),
+        status: "failed",
+        lastError: "private diagnostic",
+      },
+    }),
+    prisma.emailOutbox.update({
+      where: { orderId: third },
+      data: { createdAt: new Date("2030-01-03T00:00:00Z"), status: "pending" },
+    }),
+  ]);
+  const response = await fetch(
+    `${baseUrl}/api/email-activity?page=1&pageSize=2`,
+  );
+  assert.equal(response.status, 200);
+  const { data } = (await response.json()) as {
+    data: {
+      items: Array<{
+        orderId: string;
+        recipientEmail: string;
+        lastError: string | null;
+      }>;
+      summary: { total: number; sent: number; failed: number; pending: number };
+      hasMore: boolean;
+    };
+  };
+  assert.deepEqual(
+    data.items.map((item) => item.orderId),
+    [third, second],
+  );
+  assert.equal(data.items[0].recipientEmail, customerEmail);
+  assert.equal(data.items[1].lastError, "EMAIL_DELIVERY_FAILED");
+  assert.equal(data.hasMore, true);
+  assert.ok(data.summary.total >= 3);
+  assert.ok(
+    data.summary.sent >= 1 &&
+      data.summary.failed >= 1 &&
+      data.summary.pending >= 1,
+  );
+  const page2 = await fetch(`${baseUrl}/api/email-activity?page=2&pageSize=2`);
+  const body2 = (await page2.json()) as {
+    data: { items: Array<{ orderId: string }> };
+  };
+  assert.equal(body2.data.items[0].orderId, first);
+  const invalid = await fetch(`${baseUrl}/api/email-activity?page=0`);
+  assert.equal(invalid.status, 400);
+  await prisma.order.deleteMany({
+    where: { id: { in: [first, second, third] } },
+  });
+});
+
+test("worker status uses a shared recent heartbeat and becomes inactive when stale", async () => {
+  const status = async () => {
+    const response = await fetch(`${baseUrl}/api/worker-status`);
+    return ((await response.json()) as { data: { status: string } }).data
+      .status;
+  };
+  assert.equal(await status(), "inactive");
+  heartbeatFixtureCreated = true;
+  await Promise.all([recordWorkerHeartbeat(), recordWorkerHeartbeat()]);
+  assert.equal(await status(), "running");
+  await prisma.workerHeartbeat.update({
+    where: { id: "background-worker" },
+    data: { lastSeenAt: new Date(Date.now() - 60_000) },
+  });
+  assert.equal(await status(), "inactive");
+  await recordWorkerHeartbeat();
+  assert.equal(await status(), "running");
+});
+
+test("worker status is unknown when its heartbeat cannot be queried", async () => {
+  const status = await getWorkerStatus(async () => {
+    throw new Error("private diagnostic");
+  });
+  assert.deepEqual(status, { status: "unknown", lastSeenAt: null });
 });
 
 test("retries failed email delivery with increasing delay then records sent preview", async () => {

@@ -11,6 +11,7 @@ flowchart LR
   Prisma --> DB[(Neon PostgreSQL)]
   Worker[Separate TypeScript worker] --> Expiry[Order expiration processor]
   Worker --> Outbox[Email outbox processor]
+  Worker -->|heartbeat| DB
   Expiry --> DB
   Outbox --> DB
   Outbox --> Email[Simulated email adapter]
@@ -104,6 +105,20 @@ verified webhook handling before real payment outcomes could be trusted.
 4. The worker claims due outbox rows using a persisted lease, calls the
    simulated email adapter, and records the preview. Failed deliveries retry
    with bounded exponential backoff; exhausted jobs remain visible as failed.
+5. Email Activity reads these existing outbox records and aggregate counts.
+   The page polls the API approximately every eight seconds; it does not
+   trigger delivery or retries.
+
+### Worker visibility
+
+Each running worker updates a shared database heartbeat every five seconds,
+independently of job processing. The API uses the database clock and reports
+running if the last heartbeat is within 30 seconds, inactive if it is missing
+or stale, and unknown if the check fails. Multiple workers update the same
+heartbeat; one stopping does not erase another's signal. Once the last worker
+stops, the display can remain running for up to 30 seconds. This is a liveness
+signal only, not proof that job processing is healthy; monitor worker logs and
+failed jobs separately.
 
 ### Expiration and refund
 

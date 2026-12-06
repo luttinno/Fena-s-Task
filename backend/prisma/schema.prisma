@@ -154,6 +154,12 @@ model EmailOutbox {
 
   @@index([status, nextAttemptAt])
   @@index([status, lockedUntil])
+  @@index([createdAt, id])
+}
+
+model WorkerHeartbeat {
+  id         String   @id
+  lastSeenAt DateTime @default(now())
 }
 
 model OrderItem {

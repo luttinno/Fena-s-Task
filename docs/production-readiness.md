@@ -33,6 +33,11 @@ worker failures, retries and failed outbox jobs. Render may run old and new
 instances concurrently during deployments; ensure database capacity and
 backwards-compatible migrations.
 
+Email Activity reads existing outbox jobs even when the worker is stopped.
+Its worker status uses a shared heartbeat (updated every five seconds, stale
+after 30 seconds); it can show inactive when no separate worker is running.
+The heartbeat does not confirm that jobs are processing successfully.
+
 ## Vercel frontend
 
 Import the same repository with project root directory `frontend`, allow build
@@ -83,6 +88,7 @@ new API and worker. Do not run it simultaneously from both services or on
 every application startup. `db:migrate:deploy` applies pending migrations;
 it does not seed. Only run `npm run db:seed --workspace @fena/backend` for an
 explicitly chosen isolated demo database, never on a real customer database.
+Apply the worker-heartbeat migration before starting the new API or worker.
 If migration fails, stop and investigate; do not reset the database. Plan
 backups and recovery before any production migration.
 
@@ -91,7 +97,8 @@ backups and recovery before any production migration.
 **Do not expose this application unrestricted to the public.** There is no
 authentication, authorization or order ownership enforcement; knowing an
 email is not proof of identity. Direct Render API requests bypass any access
-protection on Vercel. Use only a separate disposable database with fictional
+protection on Vercel. Email Activity also exposes recipient email addresses.
+Use only a separate disposable database with fictional
 seed data and no real customer information. Restrict both the Vercel frontend
 and direct Render API with independently verified platform/edge access
 controls (for example, a suitable IP allowlist or access gateway); ensure the
