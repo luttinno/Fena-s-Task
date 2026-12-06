@@ -1,13 +1,17 @@
 import { apiRequest } from "../../services/api/apiClient";
-import type { Order, OrderSummary, Page } from "../../types/orders";
+import type { Order, OrderPage } from "../../types/orders";
 
 export function listOrders(
   page: number,
+  pageSize: number,
   search: string,
   status: string,
   signal?: AbortSignal,
-): Promise<Page<OrderSummary>> {
-  const params = new URLSearchParams({ page: String(page), pageSize: "10" });
+): Promise<OrderPage> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
   if (search.trim()) params.set("search", search.trim());
   if (status) params.set("status", status);
   return apiRequest(`/orders?${params}`, { signal });

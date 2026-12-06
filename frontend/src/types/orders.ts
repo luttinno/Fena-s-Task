@@ -63,3 +63,7 @@ export type Order = {
 };
 
 export type Page<T> = { items: T[]; page: number; hasMore: boolean };
+export type OrderPage = Page<OrderSummary> & {
+  pageSize: number;
+  total: number;
+};

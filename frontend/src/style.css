@@ -324,12 +324,12 @@ select {
   min-width: 155px;
 }
 @supports (appearance: base-select) {
-  .status-filter,
-  .status-filter::picker(select) {
+  .filter-select,
+  .filter-select::picker(select) {
     appearance: base-select;
     color: #536074;
   }
-  .status-filter::picker(select) {
+  .filter-select::picker(select) {
     border: 1px solid #dfe5ee;
     border-radius: 10px;
     padding: 5px;
@@ -337,17 +337,17 @@ select {
     background: #fff;
     box-shadow: 0 8px 24px rgba(27, 44, 80, 0.14);
   }
-  .status-filter option {
+  .filter-select option {
     padding: 8px 10px;
     border-radius: 6px;
     color: #35435b;
     cursor: pointer;
   }
-  .status-filter option:hover,
-  .status-filter option:focus {
+  .filter-select option:hover,
+  .filter-select option:focus {
     background: #f0f4ff;
   }
-  .status-filter option:checked {
+  .filter-select option:checked {
     background: #e8eeff;
     color: #304c9b;
     font-weight: 600;
@@ -514,6 +514,31 @@ tr:last-child td {
   border-top: 1px solid #edf0f4;
   color: #8793a6;
   font-size: 12px;
+}
+.order-page-size {
+  margin-left: auto;
+}
+.order-page-size select {
+  min-width: 64px;
+}
+.pagination-controls,
+.pagination-page,
+.pagination-jump {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pagination--numbered {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.pagination-controls {
+  flex-wrap: wrap;
+}
+.pagination-jump input {
+  width: 70px;
+  min-height: 32px;
+  padding: 4px 6px;
 }
 .empty {
   padding: 60px 24px;
@@ -836,7 +861,7 @@ tr:last-child td {
     max-width: none;
     flex-basis: 100%;
   }
-  .filters label:last-child,
+  .filters > label,
   .filters select {
     width: 100%;
   }

@@ -606,3 +606,69 @@ test("prevents concurrent orders from reserving the same stock", async () => {
   });
   assert.equal(product.inStock, 1);
 });
+
+test("order pagination returns filtered totals, requested sizes and stable pages", async () => {
+  const ids: string[] = [];
+  for (let index = 0; index < 11; index += 1) {
+    const result = await postOrder({
+      customerEmail,
+      items: [{ productId: productIds.backorder, quantity: 1 }],
+    });
+    assert.equal(result.status, 201);
+    assert.ok(result.body.data);
+    ids.push(result.body.data.id);
+  }
+  const paginationEmail = `pagination-${suffix}@example.test`;
+  await prisma.order.updateMany({
+    where: { id: { in: ids } },
+    data: {
+      customerEmail: paginationEmail,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
+    },
+  });
+  const expected = [...ids].sort().reverse();
+  for (const [page, pageSize, length, hasMore] of [
+    [1, 5, 5, true],
+    [3, 5, 1, false],
+    [1, 10, 10, true],
+    [2, 10, 1, false],
+    [1, 20, 11, false],
+    [10, 1, 1, true],
+  ] as const) {
+    const response = await fetch(
+      `${baseUrl}/api/orders?search=${encodeURIComponent(paginationEmail)}&status=pending_payment&page=${page}&pageSize=${pageSize}`,
+    );
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as {
+      data: {
+        items: Array<{ id: string }>;
+        total: number;
+        page: number;
+        pageSize: number;
+        hasMore: boolean;
+      };
+    };
+    assert.equal(body.data.total, 11);
+    assert.equal(body.data.page, page);
+    assert.equal(body.data.pageSize, pageSize);
+    assert.equal(body.data.hasMore, hasMore);
+    assert.equal(body.data.items.length, length);
+    assert.deepEqual(
+      body.data.items.map((item) => item.id),
+      expected.slice((page - 1) * pageSize, page * pageSize),
+    );
+  }
+  const empty = await fetch(
+    `${baseUrl}/api/orders?search=${encodeURIComponent(paginationEmail)}&status=paid`,
+  );
+  const emptyBody = (await empty.json()) as {
+    data: { items: unknown[]; total: number; hasMore: boolean };
+  };
+  assert.equal(emptyBody.data.total, 0);
+  assert.deepEqual(emptyBody.data.items, []);
+  assert.equal(emptyBody.data.hasMore, false);
+  const distant = await fetch(
+    `${baseUrl}/api/orders?search=${encodeURIComponent(paginationEmail)}&page=10001&pageSize=5`,
+  );
+  assert.equal(distant.status, 400);
+});

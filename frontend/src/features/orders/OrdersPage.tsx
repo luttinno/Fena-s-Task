@@ -6,7 +6,7 @@ import { LoadingState } from "../../components/ui/LoadingState";
 import { Pagination } from "../../components/ui/Pagination";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { listOrders } from "./orders.api";
-import type { OrderStatus, OrderSummary, Page } from "../../types/orders";
+import type { OrderPage, OrderStatus } from "../../types/orders";
 import { formatDate, formatMoney, getErrorMessage } from "../../utils/format";
 
 const statusLabels: Record<OrderStatus, string> = {
@@ -25,10 +25,11 @@ export function OrdersPage({
   onOpenOrder: (id: string) => void;
 }) {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [result, setResult] = useState<Page<OrderSummary> | null>(null);
+  const [result, setResult] = useState<OrderPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -43,8 +44,16 @@ export function OrdersPage({
     setLoading(true);
     setError("");
     setResult(null);
-    listOrders(page, debouncedSearch, status, controller.signal)
-      .then(setResult)
+    listOrders(page, pageSize, debouncedSearch, status, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize));
+        if (page > lastPage) {
+          setPage(lastPage);
+        } else {
+          setResult(data);
+        }
+      })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setError(getErrorMessage(cause));
       })
@@ -53,7 +62,7 @@ export function OrdersPage({
       });
 
     return () => controller.abort();
-  }, [page, debouncedSearch, status, retry]);
+  }, [page, pageSize, debouncedSearch, status, retry]);
 
   return (
     <>
@@ -94,7 +103,7 @@ export function OrdersPage({
           <label>
             <span className="sr-only">Filter by order status</span>
             <select
-              className="status-filter cursor-pointer font-medium"
+              className="filter-select cursor-pointer font-medium"
               value={status}
               onChange={(event) => {
                 setStatus(event.target.value);
@@ -113,6 +122,27 @@ export function OrdersPage({
                   {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label className="order-page-size">
+            <select
+              aria-label="Orders per page"
+              className="filter-select cursor-pointer font-medium"
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setPage(1);
+              }}
+            >
+              <option className="bg-white text-slate-700" value={5}>
+                5
+              </option>
+              <option className="bg-white text-slate-700" value={10}>
+                10
+              </option>
+              <option className="bg-white text-slate-700" value={20}>
+                20
+              </option>
             </select>
           </label>
         </div>
@@ -185,7 +215,13 @@ export function OrdersPage({
             </div>
           ))}
         {result && (
-          <Pagination page={page} hasMore={result.hasMore} onChange={setPage} />
+          <Pagination
+            page={page}
+            hasMore={result.hasMore}
+            totalPages={Math.ceil(result.total / result.pageSize)}
+            pageLimit={10_000}
+            onChange={setPage}
+          />
         )}
       </section>
     </>

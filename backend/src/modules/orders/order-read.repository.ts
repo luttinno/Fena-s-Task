@@ -64,24 +64,30 @@ export async function listOrders(
         }
       : {}),
   };
-  const orders = await prisma.order.findMany({
-    where,
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    skip: (page - 1) * pageSize,
-    take: pageSize + 1,
-    select: {
-      id: true,
-      customerName: true,
-      customerEmail: true,
-      status: true,
-      currency: true,
-      totalMinor: true,
-      createdAt: true,
-      payment: { select: { status: true } },
-    },
-  });
+  const [orders, total] = await prisma.$transaction(
+    [
+      prisma.order.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          customerName: true,
+          customerEmail: true,
+          status: true,
+          currency: true,
+          totalMinor: true,
+          createdAt: true,
+          payment: { select: { status: true } },
+        },
+      }),
+      prisma.order.count({ where }),
+    ],
+    { isolationLevel: "RepeatableRead" },
+  );
   return {
-    items: orders.slice(0, pageSize).map((order) => ({
+    items: orders.map((order) => ({
       id: order.id,
       customerName: order.customerName,
       customerEmail: order.customerEmail,
@@ -95,7 +101,9 @@ export async function listOrders(
       createdAt: order.createdAt.toISOString(),
     })),
     page,
-    hasMore: orders.length > pageSize,
+    pageSize,
+    total,
+    hasMore: page * pageSize < total,
   };
 }
 
