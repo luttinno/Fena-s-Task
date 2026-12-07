@@ -165,6 +165,7 @@ export function OrderDetailPage({
                     key={item.productId ?? `${item.productName}-${index}`}
                   >
                     <div className="product-icon" aria-hidden="true">
+                      <span>▧</span>
                       {item.imageUrl && (
                         <img
                           key={item.imageUrl}

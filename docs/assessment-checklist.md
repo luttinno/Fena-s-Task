@@ -1,13 +1,14 @@
 # Assessment checklist
 
-This concise mapping follows the Fena assessment text supplied on
-2026-12-06. Deployment is not required by the assessment.
+This concise mapping follows the supplied Fena assessment. It describes the
+implementation and its limitations; run the checks in the README for current
+test results. Deployment is not required by the assessment.
 
 | Requirement | Status | Evidence or limitation |
 | --- | --- | --- |
-| Node.js/TypeScript backend, React frontend, chosen database; application runs locally | Complete and verified | Local API/UI smoke check, root typecheck, and both production builds passed. Setup is in [README.md](../README.md). |
+| Node.js/TypeScript backend, React frontend, chosen database; application runs locally | Implemented | Setup is in [README.md](../README.md). |
 | No real third-party integrations | Complete and verified | Payment, refund, and email are simulated. |
-| Usability across screen sizes | Implemented but not fully verified | Core browser flows and a mobile-width layout were manually checked; there is no automated frontend UI suite. |
+| Usability across screen sizes | Implemented but not fully verified | A mobile-width layout has been manually checked; frontend component tests do not calculate layout. |
 | Actual deployment or cloud provisioning | Not applicable | The assessment does not require deployment; none was performed. |
 | Customer/product data structures and out-of-scope management features | Complete and verified | Prisma models and seeds represent the supplied fields. Customer/product management, registration, authentication, and access management were not added. |
 | Browse products, create orders for existing customers, apply eligible coupons, and review tax/discount/totals | Complete and verified | Server validation and calculations are covered by order and calculator tests; the UI presents the server-calculated review. |
@@ -20,5 +21,5 @@ This concise mapping follows the Fena assessment text supplied on
 | Source repository and local setup/initial data instructions | Complete and verified | Repository link and setup/seed instructions are in [README.md](../README.md). |
 | High-level production architecture, responsibilities, and data flows | Complete and verified | [architecture.md](./architecture.md) distinguishes the local implementation from a proposed production design. |
 | Technical decisions, assumptions, and limitations | Complete and verified | Technology rationale is in [architecture.md](./architecture.md); business rules are in [assumptions.md](./assumptions.md). |
-| Automated tests for important scenarios | Complete and verified | Full backend suite: 43 passed, 0 failed. |
+| Automated tests for important scenarios | Implemented | Backend integration and frontend component tests cover key flows; see [README.md](../README.md) to run them. |
 | Production readiness and AI-assisted development disclosures | Complete and verified | Deployment is not claimed or required. See [production considerations](./production-readiness.md) and [AI-assisted development](./ai-assisted-development.md). |

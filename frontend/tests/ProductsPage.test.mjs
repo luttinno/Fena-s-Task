@@ -187,14 +187,14 @@ test("paginates products and preserves selection and order creation across pages
   );
   assert.equal(orderPayload, undefined);
   assert.match(container.querySelector("dialog").textContent, /Create this order\?/);
-  await click("Go back");
+  await click("Cancel");
   assert.equal(orderPayload, undefined);
   await act(async () =>
     container.querySelector(".builder-form").dispatchEvent(
       new dom.window.Event("submit", { bubbles: true, cancelable: true }),
     ),
   );
-  await click("Confirm order");
+  await click("Confirm");
   assert.deepEqual(orderPayload, {
     customerEmail: "demo@example.test",
     items: [
@@ -244,7 +244,7 @@ test("order confirmation submits the reviewed snapshot once and allows retry", a
   assert.match(dialog.textContent, /demo@example.test/);
   await setInput(container.querySelector('input[type="number"]'), "4");
   const confirm = [...dialog.querySelectorAll("button")]
-    .find((button) => button.textContent.trim() === "Confirm order");
+    .find((button) => button.textContent.trim() === "Confirm");
   await act(async () => confirm.click());
   assert.equal(requests, 1);
   assert.match(dialog.textContent, /Order failed/);
@@ -347,6 +347,12 @@ test("displays all fourteen API-provided product images across pages", async () 
       React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
     ),
   );
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 5 });
+  const pageSize = container.querySelector('[aria-label="Products per page"]');
+  await act(async () => {
+    pageSize.value = "10";
+    pageSize.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
   const imageUrls = () =>
     [...container.querySelectorAll(".product-icon img")].map((image) =>
       image.getAttribute("src"),
@@ -380,7 +386,7 @@ test("ignores stale requests and returns to a valid page when the catalogue shri
     const params = new URL(url, "http://localhost").searchParams;
     const page = Number(params.get("page"));
     const size = Number(params.get("pageSize"));
-    if (page === 1 && size === 10 && !resolveFirst) {
+    if (page === 1 && size === 5 && !resolveFirst) {
       return new Promise((resolve) => {
         resolveFirst = resolve;
       });
@@ -395,10 +401,15 @@ test("ignores stale requests and returns to a valid page when the catalogue shri
   assert.ok(container.querySelector('[aria-label="Loading products"]'));
   const select = container.querySelector('[aria-label="Products per page"]');
   await act(async () => {
+    select.value = "10";
+    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  await act(async () => resolveFirst(response(productPage(1, 5, 1))));
+  assert.match(container.textContent, /Showing 1–10 of 247/);
+  await act(async () => {
     select.value = "5";
     select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   });
-  await act(async () => resolveFirst(response(productPage(1, 10, 1))));
   assert.match(container.textContent, /Showing 1–5 of 247/);
   await act(async () => {
     const input = container.querySelector(
@@ -446,6 +457,12 @@ test("debounces product search, resets pagination, preserves selection and clear
       React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
     ),
   );
+  const initialPageSize = container.querySelector('[aria-label="Products per page"]');
+  await act(async () => {
+    initialPageSize.value = "10";
+    initialPageSize.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  requests.splice(0, 1);
   await act(async () =>
     [...container.querySelectorAll("button")]
       .find((button) => button.textContent.trim() === "+ Add")

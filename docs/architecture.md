@@ -9,7 +9,7 @@ flowchart LR
   API --> Domain[Orders, payments, refunds, catalog modules]
   Domain --> Prisma[Prisma Client + PostgreSQL adapter]
   API --> Images[Backend product image files]
-  Prisma --> DB[(Neon PostgreSQL)]
+  Prisma --> DB[(PostgreSQL: local or Neon)]
   Worker[Separate TypeScript worker] --> Expiry[Order expiration processor]
   Worker --> Outbox[Email outbox processor]
   Worker -->|heartbeat| DB

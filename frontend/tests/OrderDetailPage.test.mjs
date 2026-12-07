@@ -267,12 +267,12 @@ test("refund requires confirmation and supports retry without duplicate submissi
   await click("Cancel");
   assert.equal(posts, 0);
   await click("Request full refund");
-  await click("Confirm refund");
+  await click("Confirm");
   assert.equal(posts, 1);
   assert.match(container.querySelector("dialog").textContent, /Refund failed/);
   assert.deepEqual(notifications, []);
   const confirm = [...container.querySelectorAll("dialog button")].find(
-    (item) => item.textContent.trim() === "Confirm refund",
+    (item) => item.textContent.trim() === "Confirm",
   );
   await act(async () => {
     confirm.click();

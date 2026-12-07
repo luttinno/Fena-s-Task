@@ -163,6 +163,8 @@ test("paginates email jobs on the server and resets the page when size changes",
     });
   };
   await act(async () => root.render(React.createElement(EmailActivityPage)));
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 5 });
+  await changeSize(10);
   assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10 });
   assert.equal(button("Previous").disabled, true);
   assert.match(container.textContent, /Showing 1–10 of 247/);
@@ -213,13 +215,13 @@ test("ignores an obsolete activity response after a page-size change", async () 
   globalThis.fetch = (url) => {
     if (url.includes("worker-status")) return Promise.resolve(response(running));
     const size = new URL(url, "http://localhost").searchParams.get("pageSize");
-    if (size === "10") return new Promise((resolve) => { resolveFirst = resolve; });
+    if (size === "5") return new Promise((resolve) => { resolveFirst = resolve; });
     return Promise.resolve(response(emptyActivity));
   };
   await act(async () => root.render(React.createElement(EmailActivityPage)));
   const select = container.querySelector('[aria-label="Email jobs per page"]');
   await act(async () => {
-    select.value = "5";
+    select.value = "10";
     select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   });
   assert.match(container.textContent, /No email jobs found/);
@@ -228,7 +230,7 @@ test("ignores an obsolete activity response after a page-size change", async () 
     summary: { total: 99, sent: 99, pending: 0, failed: 0 },
   })));
   assert.match(container.textContent, /Showing 0 of 0/);
-  assert.doesNotMatch(container.textContent, /Showing 1–5 of 99/);
+  assert.doesNotMatch(container.textContent, /Showing 1–10 of 99/);
 });
 
 test("filters and refreshes email activity without stale results or losing pagination", async (t) => {
@@ -273,6 +275,12 @@ test("filters and refreshes email activity without stale results or losing pagin
     }));
   };
   await act(async () => root.render(React.createElement(EmailActivityPage)));
+  const initialPageSize = container.querySelector('[aria-label="Email jobs per page"]');
+  await act(async () => {
+    initialPageSize.value = "10";
+    initialPageSize.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  requests.splice(0, 1);
   const button = (text) => [...container.querySelectorAll(".pagination button")]
     .find((item) => item.textContent.trim() === text);
   const search = container.querySelector('input[type="search"]');

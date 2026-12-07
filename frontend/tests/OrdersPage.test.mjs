@@ -57,6 +57,8 @@ test("server pagination supports sizes, direct jumps and page boundaries", async
     await act(async () => root.render(React.createElement(OrdersPage, { onCreateOrder() {}, onOpenOrder() {} })));
     assert.ok(container.querySelector('select[aria-label="Orders per page"]'));
     assert.doesNotMatch(container.querySelector(".filters").textContent, /Orders per page/);
+    assert.deepEqual(requests.at(-1), { page: 1, pageSize: 5 });
+    await changeSize(10);
     assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10 });
     assert.equal(container.querySelectorAll("tbody tr").length, 10);
     assert.match(container.textContent, /Showing 1–10 of 247/);
