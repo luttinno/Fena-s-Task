@@ -13,7 +13,7 @@ Keep the API stopped until the application version that filters inactive
 products is installed. Do not run the seed against this database before
 reviewing this procedure.
 
-## 1. Inspect and apply the migration
+## 1. Inspect migration status and products
 
 In an interactive PostgreSQL connection, inspect the current products and
 order references. Confirm the five IDs below are the intended old products.
@@ -29,34 +29,27 @@ GROUP BY p."id"
 ORDER BY p."id";
 ```
 
-Confirm that the seven previous migrations are applied and that the migration
-below is the only pending migration, back up the database, and verify the
-configured connection points to the intended demo database. Stop if the
-migration history differs. Prisma's status command may return a nonzero exit
-code while this migration is pending.
-Use Prisma's normal migration deployment to apply the additive
-`20261207020000_product_is_active` migration and record it in Prisma's
-migration history:
+Migration `20261207020000_product_is_active` has already been applied, and
+Prisma reports all eight migrations up to date. Back up the database and
+verify that the configured connection points to the intended demo database.
+If needed, check the migration status; stop if it differs:
 
 ```powershell
-npm run db:status --workspace @fena/backend
-npm run db:migrate:deploy --workspace @fena/backend
 npm run db:status --workspace @fena/backend
 ```
 
 The migration adds a non-null `isActive` boolean defaulting to `true`; it does
-not archive anything. It is separate from the transaction below. Do not run
-its SQL manually and then leave Prisma's migration history out of sync. If
-the migration fails, stop and investigate before continuing.
+not archive anything. It is separate from the transaction below.
 
 ## 2. Archive and insert in one transaction
 
 Use one interactive connection. Review the rows and names below first. This
 transaction locks product writes, checks the five old IDs exist, and refuses
-unexpected active products or conflicting new IDs. `ON CONFLICT DO NOTHING`
-preserves existing new-product stock and prices. It never overwrites a
-customized row or reactivates an inactive one; a mismatched fixture aborts
-instead. Existing unrelated inactive products are left alone.
+unexpected active products or conflicting new IDs. Existing new-product
+rows must match all expected fields, including stock and prices; a mismatch
+aborts before archival. `ON CONFLICT DO NOTHING` never overwrites an existing
+row or reactivates an inactive one. Existing unrelated inactive products are
+left alone.
 
 ```sql
 BEGIN;
@@ -104,8 +97,12 @@ BEGIN
     SELECT 1 FROM "Product" p JOIN new_catalogue n ON n.id = p."id"
     WHERE p."name" IS DISTINCT FROM n.name
        OR p."shortDescription" IS DISTINCT FROM n.description
+       OR p."inStock" IS DISTINCT FROM n.stock
+       OR p."allowSellingWhenOutOfStock" IS DISTINCT FROM n.backorder
        OR p."category"::text IS DISTINCT FROM n.category
        OR p."imageFilename" IS DISTINCT FROM n.filename
+       OR p."priceListGbpMinor" IS DISTINCT FROM n.gbp
+       OR p."priceListEurMinor" IS DISTINCT FROM n.eur
        OR NOT p."isActive"
   ) THEN
     RAISE EXCEPTION 'Conflicting or inactive new fixture; inspect before proceeding';
@@ -150,5 +147,5 @@ and both counts must be 14. Compare old stock and prices with the inspection
 results. If correct, execute `COMMIT;` on the same connection. Otherwise, or
 if any statement fails, execute `ROLLBACK;` and investigate. Disconnecting
 without committing rolls back the transaction. Repeating the transaction
-preserves existing stock and prices; it stops rather than reactivating or
-overwriting customized new fixtures.
+stops if an existing new fixture's stock, price or other expected field has
+changed; it never reactivates or overwrites that fixture.
