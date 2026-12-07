@@ -6,19 +6,19 @@ a user-safe `error.message`. Request bodies, parameters, and filters are
 validated by the backend. The README contains example payloads and local usage
 instructions.
 
-| Method and path | Purpose |
-| --- | --- |
-| `GET /api/products` | Paginated catalog; `page` defaults to 1 and `pageSize` to 20 (maximum 100). |
-| `GET /api/products/:productId/image` | Serve the product's image, or return 404 if unavailable. |
-| `POST /api/orders` | Create an order using an existing customer's email, product IDs, positive integer quantities, and optional coupon code. Returns `201`. |
-| `GET /api/orders` | Paginated orders; supports `page`, `pageSize`, `search`, and `status` filters. |
-| `GET /api/orders/:orderId` | Order snapshot, payment deadline, and payment/refund statuses. |
-| `POST /api/orders/:orderId/payments/attempt` | Simulate a payment outcome; requires an `Idempotency-Key` header. |
-| `POST /api/orders/:orderId/refunds` | Request a simulated full refund; clients cannot provide a refund amount. |
-| `GET /api/email-activity` | Read newest-first outbox jobs and summary counts; accepts `page` (1–10,000) and `pageSize` (1–100), defaulting to 1 and 20. |
-| `GET /api/worker-status` | Read the worker heartbeat status. |
-| `GET /api/health` | Process health. |
-| `GET /api/ready` | Database readiness. |
+| Method and path                              | Purpose                                                                                                                                |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/products`                          | Paginated catalog; `page` defaults to 1 and `pageSize` to 20 (maximum 100).                                                            |
+| `GET /api/products/:productId/image`         | Serve the product's image, or return 404 if unavailable.                                                                               |
+| `POST /api/orders`                           | Create an order using an existing customer's email, product IDs, positive integer quantities, and optional coupon code. Returns `201`. |
+| `GET /api/orders`                            | Paginated orders; supports `page`, `pageSize`, `search`, and `status` filters.                                                         |
+| `GET /api/orders/:orderId`                   | Order snapshot, payment deadline, and payment/refund statuses.                                                                         |
+| `POST /api/orders/:orderId/payments/attempt` | Simulate a payment outcome; requires an `Idempotency-Key` header.                                                                      |
+| `POST /api/orders/:orderId/refunds`          | Request a simulated full refund; clients cannot provide a refund amount.                                                               |
+| `GET /api/email-activity`                    | Read newest-first outbox jobs and summary counts; accepts `page` (1–10,000) and `pageSize` (1–100), defaulting to 1 and 20.            |
+| `GET /api/worker-status`                     | Read the worker heartbeat status.                                                                                                      |
+| `GET /api/health`                            | Process health.                                                                                                                        |
+| `GET /api/ready`                             | Database readiness.                                                                                                                    |
 
 ## Contract notes
 
@@ -31,6 +31,9 @@ instructions.
 - Product lists also return `data.pageSize` and `data.total`. Products are
   ordered by name and ID, and rows and total come from the same database
   snapshot. Product pages are limited to 10,000 and page sizes to 100.
+  The optional `search` parameter (maximum 128 characters after trimming)
+  matches product names or short descriptions case-insensitively; an empty
+  search lists all active products. Total and pagination use the same filter.
 - Only active products appear in product lists or can be used in new orders.
   An inactive product ID is rejected as `PRODUCT_NOT_FOUND`; historical
   order details continue to use their saved product snapshots.

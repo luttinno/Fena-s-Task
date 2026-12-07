@@ -285,7 +285,10 @@ test("displays all fourteen API-provided product images across pages", async () 
     );
   assert.deepEqual(
     imageUrls(),
-    Array.from({ length: 10 }, (_, index) => `/api/products/product-${index}/image`),
+    Array.from(
+      { length: 10 },
+      (_, index) => `/api/products/product-${index}/image`,
+    ),
   );
   await act(async () =>
     [...container.querySelectorAll(".pagination button")]
@@ -295,7 +298,10 @@ test("displays all fourteen API-provided product images across pages", async () 
   assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10 });
   assert.deepEqual(
     imageUrls(),
-    Array.from({ length: 4 }, (_, index) => `/api/products/product-${index + 10}/image`),
+    Array.from(
+      { length: 4 },
+      (_, index) => `/api/products/product-${index + 10}/image`,
+    ),
   );
 });
 
@@ -346,5 +352,101 @@ test("ignores stale requests and returns to a valid page when the catalogue shri
   assert.equal(
     container.querySelector('[aria-current="page"]').textContent,
     "2",
+  );
+});
+
+test("debounces product search, resets pagination, preserves selection and clears filters", async () => {
+  const requests = [];
+  let resolveStale;
+  globalThis.fetch = (url) => {
+    const params = new URL(url, "http://localhost").searchParams;
+    const page = Number(params.get("page"));
+    const pageSize = Number(params.get("pageSize"));
+    const search = params.get("search");
+    requests.push({ page, pageSize, search });
+    if (page === 2 && !search) {
+      return new Promise((resolve) => {
+        resolveStale = resolve;
+      });
+    }
+    return Promise.resolve(
+      response(productPage(page, pageSize, search ? 6 : 25)),
+    );
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
+    ),
+  );
+  await act(async () =>
+    [...container.querySelectorAll("button")]
+      .find((button) => button.textContent.trim() === "+ Add")
+      .click(),
+  );
+  await act(async () =>
+    [...container.querySelectorAll(".pagination button")]
+      .find((button) => button.textContent.trim() === "2")
+      .click(),
+  );
+  const search = container.querySelector('input[type="search"]');
+  assert.equal(search.maxLength, 128);
+  const change = async (value) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        dom.window.HTMLInputElement.prototype,
+        "value",
+      ).set.call(search, value);
+      search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  };
+  const wait = async (ms) =>
+    act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  await change("chair");
+  await act(async () => resolveStale(response(productPage(2, 10, 25))));
+  assert.equal(requests.length, 2);
+  assert.doesNotMatch(container.textContent, /Showing 11/);
+  await wait(100);
+  await change("chair desk");
+  await wait(200);
+  assert.equal(requests.length, 2);
+  await wait(150);
+  assert.deepEqual(requests.at(-1), {
+    page: 1,
+    pageSize: 10,
+    search: "chair desk",
+  });
+  assert.match(container.textContent, /Showing 1–6 of 6/);
+  assert.match(
+    container.querySelector(".builder-form").textContent,
+    /Product 0/,
+  );
+  const select = container.querySelector('[aria-label="Products per page"]');
+  await act(async () => {
+    select.value = "5";
+    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  assert.deepEqual(requests.at(-1), {
+    page: 1,
+    pageSize: 5,
+    search: "chair desk",
+  });
+  assert.match(container.textContent, /Showing 1–5 of 6/);
+  await act(async () =>
+    [...container.querySelectorAll(".pagination button")]
+      .find((button) => button.textContent.trim() === "2")
+      .click(),
+  );
+  assert.deepEqual(requests.at(-1), {
+    page: 2,
+    pageSize: 5,
+    search: "chair desk",
+  });
+  await change("");
+  await wait(350);
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 5, search: null });
+  assert.match(container.textContent, /Showing 1–5 of 25/);
+  assert.match(
+    container.querySelector(".builder-form").textContent,
+    /Product 0/,
   );
 });

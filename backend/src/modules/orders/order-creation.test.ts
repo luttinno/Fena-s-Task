@@ -636,6 +636,60 @@ test("product pagination reports totals and stable pages without loading the cat
   }
 });
 
+test("searches active product names and descriptions with filtered pagination", async () => {
+  const ids = Array.from(
+    { length: 4 },
+    (_, index) => `search-${suffix}-${index}`,
+  );
+  const term = `needle${suffix}`;
+  await prisma.product.createMany({
+    data: ids.map((id, index) => ({
+      id,
+      name: index === 1 ? "Description match" : `${term} ${index}`,
+      shortDescription: index === 1 ? `Contains ${term}` : "Other description",
+      isActive: index !== 3,
+      inStock: 1,
+      allowSellingWhenOutOfStock: false,
+      priceListGbpMinor: 100,
+      priceListEurMinor: 120,
+    })),
+  });
+  try {
+    async function read(query: string) {
+      const response = await fetch(`${baseUrl}/api/products${query}`);
+      assert.equal(response.status, 200);
+      return (await response.json()) as {
+        data: { items: Array<{ id: string }>; total: number; hasMore: boolean };
+      };
+    }
+    const query = encodeURIComponent(` ${term.toUpperCase()} `);
+    const first = (await read(`?search=${query}&pageSize=2&page=1`)).data;
+    const second = (await read(`?search=${query}&pageSize=2&page=2`)).data;
+    assert.equal(first.total, 3);
+    assert.equal(second.total, 3);
+    assert.equal(first.hasMore, true);
+    assert.equal(second.hasMore, false);
+    assert.deepEqual(
+      new Set([...first.items, ...second.items].map((item) => item.id)),
+      new Set(ids.slice(0, 3)),
+    );
+    const all = (await read("?pageSize=100")).data;
+    const whitespace = (await read("?search=%20%20&pageSize=100")).data;
+    assert.equal(whitespace.total, all.total);
+    assert.equal((await read("?search=no-such-product-xyz")).data.total, 0);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/products?search=${"x".repeat(129)}`)).status,
+      400,
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/products?search=a&search=b`)).status,
+      400,
+    );
+  } finally {
+    await prisma.product.deleteMany({ where: { id: { in: ids } } });
+  }
+});
+
 test("uses the existing IE customer's EUR currency and product price", async () => {
   const result = await postOrder({
     customerEmail: ieCustomerEmail,

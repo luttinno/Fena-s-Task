@@ -13,11 +13,26 @@ export function getOrderPaymentStatus(
   return paymentStatus ?? (orderStatus === "expired" ? "expired" : null);
 }
 
-export async function listProducts(page: number, pageSize: number) {
+export async function listProducts(
+  page: number,
+  pageSize: number,
+  search?: string,
+) {
+  const where: Prisma.ProductWhereInput = {
+    isActive: true,
+    ...(search
+      ? {
+          OR: [
+            { name: { contains: search, mode: "insensitive" } },
+            { shortDescription: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
   const [products, total] = await prisma.$transaction(
     [
       prisma.product.findMany({
-        where: { isActive: true },
+        where,
         orderBy: [{ name: "asc" }, { id: "asc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -33,7 +48,7 @@ export async function listProducts(page: number, pageSize: number) {
           priceListEurMinor: true,
         },
       }),
-      prisma.product.count({ where: { isActive: true } }),
+      prisma.product.count({ where }),
     ],
     { isolationLevel: "RepeatableRead" },
   );

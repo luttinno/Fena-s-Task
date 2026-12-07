@@ -22,6 +22,8 @@ export function ProductsPage({
 }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [result, setResult] = useState<PageWithTotal<Product> | null>(null);
   const [selection, setSelection] = useState<Selection>({});
   const [email, setEmail] = useState("");
@@ -34,11 +36,17 @@ export function ProductsPage({
   const submitting = useRef(false);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (search !== debouncedSearch) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadError("");
     setResult(null);
-    listProducts(page, pageSize, controller.signal)
+    listProducts(page, pageSize, debouncedSearch, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize));
@@ -57,7 +65,7 @@ export function ProductsPage({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, pageSize, retry]);
+  }, [page, pageSize, retry, search, debouncedSearch]);
 
   const selected = Object.values(selection);
 
@@ -141,6 +149,27 @@ export function ProductsPage({
               }}
             />
           </div>
+          <div className="filters">
+            <label className="search-field">
+              <span className="sr-only">
+                Search products by name or description
+              </span>
+              <span aria-hidden="true">⌕</span>
+              <input
+                type="search"
+                placeholder="Search products"
+                maxLength={128}
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                  setLoading(true);
+                  setLoadError("");
+                  setResult(null);
+                }}
+              />
+            </label>
+          </div>
           {loading && (
             <EmptyState>
               <LoadingState label="Loading products" />
@@ -157,8 +186,16 @@ export function ProductsPage({
           {result &&
             (result.items.length === 0 ? (
               <EmptyState>
-                <strong>No products available</strong>
-                <p>There are no products on this page.</p>
+                <strong>
+                  {debouncedSearch.trim()
+                    ? "No products found"
+                    : "No products available"}
+                </strong>
+                <p>
+                  {debouncedSearch.trim()
+                    ? "Try a different search."
+                    : "There are no products on this page."}
+                </p>
               </EmptyState>
             ) : (
               <div className="product-list">

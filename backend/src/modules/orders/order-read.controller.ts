@@ -13,7 +13,12 @@ const pageFields = {
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 };
-const productsQuery = z.object(pageFields).strict();
+const productsQuery = z
+  .object({
+    ...pageFields,
+    search: z.string().trim().max(128).optional(),
+  })
+  .strict();
 const ordersQuery = z
   .object({
     ...pageFields,
@@ -44,9 +49,8 @@ export const listProductsController: RequestHandler = async (
       "VALIDATION_ERROR",
       "Invalid product list parameters.",
     );
-  response.json({
-    data: await listProducts(result.data.page, result.data.pageSize),
-  });
+  const { page, pageSize, search } = result.data;
+  response.json({ data: await listProducts(page, pageSize, search) });
 };
 
 export const listOrdersController: RequestHandler = async (
