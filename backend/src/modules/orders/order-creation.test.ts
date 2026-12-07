@@ -9,6 +9,7 @@ import { prisma } from "../../db/prisma.js";
 
 interface ApiOrderItem {
   productId: string | null;
+  imageUrl?: string | null;
   productName: string;
   unitPriceMinor: number;
   quantity: number;
@@ -297,6 +298,7 @@ test("archived products disappear from the catalogue and cannot be ordered, but 
       inStock: 0,
       allowSellingWhenOutOfStock: true,
       priceListGbpMinor: 500,
+      imageFilename: "chair.jpg",
     },
   });
   try {
@@ -337,11 +339,70 @@ test("archived products disappear from the catalogue and cannot be ordered, but 
       "Historical Test Product",
     );
     assert.equal(detailBody.data?.items[0].unitPriceMinor, 500);
+    const imageUrl = `/api/products/${encodeURIComponent(productId)}/image`;
+    assert.equal(detailBody.data?.items[0].imageUrl, imageUrl);
+    const image = await fetch(`${baseUrl}${imageUrl}`);
+    assert.equal(image.status, 200);
+    assert.match(image.headers.get("content-type") ?? "", /^image\/png/);
   } finally {
     await prisma.order.deleteMany({
       where: { items: { some: { productId } } },
     });
     await prisma.product.delete({ where: { id: productId } });
+  }
+});
+
+test("order detail returns distinct image URLs and handles missing product images", async () => {
+  const ids = ["first", "second", "missing"].map(
+    (name) => `test-detail-${name}-${suffix}`,
+  );
+  await prisma.product.createMany({
+    data: ids.map((id, index) => ({
+      id,
+      name: `Detail image ${index}`,
+      shortDescription: "Detail image test product.",
+      inStock: 1,
+      allowSellingWhenOutOfStock: false,
+      priceListGbpMinor: 500,
+      imageFilename: ["chair.jpg", "headphone.jpg", null][index],
+    })),
+  });
+  let orderId: string | undefined;
+  try {
+    const created = await postOrder({
+      customerEmail,
+      items: ids.map((productId) => ({ productId, quantity: 1 })),
+    });
+    assert.equal(created.status, 201);
+    assert.ok(created.body.data);
+    orderId = created.body.data.id;
+    const detail = await fetch(`${baseUrl}/api/orders/${orderId}`);
+    assert.equal(detail.status, 200);
+    const body = (await detail.json()) as ApiResponse;
+    const items = body.data?.items;
+    assert.equal(items?.length, 3);
+    for (const id of ids.slice(0, 2)) {
+      assert.equal(
+        items?.find((item) => item.productId === id)?.imageUrl,
+        `/api/products/${encodeURIComponent(id)}/image`,
+      );
+    }
+    assert.equal(
+      items?.find((item) => item.productId === ids[2])?.imageUrl,
+      null,
+    );
+
+    await prisma.product.delete({ where: { id: ids[2] } });
+    const deletedDetail = await fetch(`${baseUrl}/api/orders/${orderId}`);
+    const deletedBody = (await deletedDetail.json()) as ApiResponse;
+    const deletedItem = deletedBody.data?.items.find(
+      (item) => item.productName === "Detail image 2",
+    );
+    assert.equal(deletedItem?.productId, null);
+    assert.equal(deletedItem?.imageUrl, null);
+  } finally {
+    if (orderId) await prisma.order.delete({ where: { id: orderId } });
+    await prisma.product.deleteMany({ where: { id: { in: ids } } });
   }
 });
 

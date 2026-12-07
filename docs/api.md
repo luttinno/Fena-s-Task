@@ -42,6 +42,10 @@ instructions.
   serves JPEG, PNG, or WebP files from the backend's product assets with a
   one-hour public cache, detecting the content type from file contents.
   Missing files and invalid references return 404.
+- Order detail items also include `imageUrl`, resolved from the current product
+  record, including archived products, or `null` when the product or a valid
+  filename is missing. Product images are not order snapshots and may change
+  independently of order details.
 - Order lists also return `data.pageSize` and `data.total`, the total matching
   the same search and status filters. Order pages are limited to 10,000 and
   page sizes to 100. Rows and count are read from the same database snapshot.

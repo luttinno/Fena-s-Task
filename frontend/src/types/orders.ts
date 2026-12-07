@@ -48,6 +48,7 @@ export type Order = {
   } | null;
   items: Array<{
     productId: string | null;
+    imageUrl: string | null;
     productName: string;
     productShortDescription: string;
     productCategory: string | null;

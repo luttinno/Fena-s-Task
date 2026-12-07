@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import { AppError } from "../../shared/http/app-error.js";
+import { productImageUrl } from "../products/product-image.js";
 import {
   findOrder,
   getOrderPaymentStatus,
@@ -75,9 +76,19 @@ export const getOrderController: RequestHandler = async (request, response) => {
   const order = await findOrder(result.data.orderId);
   if (!order)
     throw new AppError(404, "ORDER_NOT_FOUND", "Order was not found.");
+  const snapshot = toResponse(order);
   response.json({
     data: {
-      ...toResponse(order),
+      ...snapshot,
+      items: snapshot.items.map((item, index) => {
+        const product = order.items[index].product;
+        return {
+          ...item,
+          imageUrl: product
+            ? productImageUrl(product.id, product.imageFilename)
+            : null,
+        };
+      }),
       paymentExpiresAt: order.paymentExpiresAt.toISOString(),
       paymentStatus: getOrderPaymentStatus(
         order.status,

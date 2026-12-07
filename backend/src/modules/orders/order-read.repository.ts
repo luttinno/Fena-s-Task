@@ -145,7 +145,9 @@ export function findOrder(id: string) {
   return prisma.order.findUnique({
     where: { id },
     include: {
-      items: true,
+      items: {
+        include: { product: { select: { id: true, imageFilename: true } } },
+      },
       payment: { select: { status: true } },
       refund: { select: { status: true } },
     },

@@ -165,7 +165,23 @@ export function OrderDetailPage({
                     key={item.productId ?? `${item.productName}-${index}`}
                   >
                     <div className="product-icon" aria-hidden="true">
-                      ▧
+                      {item.imageUrl && (
+                        <img
+                          key={item.imageUrl}
+                          src={item.imageUrl}
+                          alt=""
+                          width={46}
+                          height={46}
+                          loading="lazy"
+                          decoding="async"
+                          onError={(event) => {
+                            event.currentTarget.hidden = true;
+                            console.warn(
+                              "A product image could not be loaded.",
+                            );
+                          }}
+                        />
+                      )}
                     </div>
                     <div className="product-info">
                       <h3>{item.productName}</h3>
