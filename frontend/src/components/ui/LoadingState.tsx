@@ -14,9 +14,9 @@ export function LoadingState({
       aria-label={label}
     >
       <Audio
-        height={compact ? 16 : 32}
-        width={compact ? 16 : 32}
-        color="currentColor"
+        height={compact ? 16 : 40}
+        width={compact ? 16 : 40}
+        color="#3654c4"
         ariaLabel={label}
         visible
       />

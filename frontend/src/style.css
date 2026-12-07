@@ -97,7 +97,7 @@ nav {
 .nav-link {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 8px;
   text-align: left;
   width: 100%;
   padding: 11px 12px;
