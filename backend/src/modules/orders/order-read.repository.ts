@@ -17,6 +17,7 @@ export async function listProducts(page: number, pageSize: number) {
   const [products, total] = await prisma.$transaction(
     [
       prisma.product.findMany({
+        where: { isActive: true },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -32,7 +33,7 @@ export async function listProducts(page: number, pageSize: number) {
           priceListEurMinor: true,
         },
       }),
-      prisma.product.count(),
+      prisma.product.count({ where: { isActive: true } }),
     ],
     { isolationLevel: "RepeatableRead" },
   );

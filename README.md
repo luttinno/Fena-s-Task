@@ -61,10 +61,10 @@ products. It is safe to rerun: existing fixture records and their stock are not
 overwritten. Use `db:migrate:dev` to create future development migrations;
 `db:status` checks the migration state.
 
-The seed creates 14 demo products on an empty database. Existing fixture
-records are not updated on reseeding. For an existing demo database, review
-[the manual catalogue refresh](./docs/catalogue-refresh.md), including its
-order-reference checks, before making any changes.
+The seed creates 14 active demo products with new IDs on an empty database.
+Existing records are not updated or archived on reseeding. For an existing
+demo database, review [the manual catalogue refresh](./docs/catalogue-refresh.md)
+before archiving the five old products and inserting the new catalogue.
 
 ## Run locally
 

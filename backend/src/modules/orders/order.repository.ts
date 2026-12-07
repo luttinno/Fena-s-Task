@@ -44,6 +44,27 @@ export class OrderRepositoryError extends Error {
   }
 }
 
+function isTransactionConflict(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (error.code === "P2034") return true;
+  if (error.code !== "P2010") return false;
+  const adapterError = error.meta?.driverAdapterError;
+  if (
+    typeof adapterError !== "object" ||
+    adapterError === null ||
+    !("cause" in adapterError)
+  ) {
+    return false;
+  }
+  const cause = adapterError.cause;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "originalCode" in cause &&
+    cause.originalCode === "40001"
+  );
+}
+
 export type CreatedOrderRecord = Prisma.OrderGetPayload<{
   include: { items: true };
 }>;
@@ -122,8 +143,20 @@ export async function createOrderRecord(
         }
 
         const coupon = getCoupon(customer.discountCoupons, input.couponCode);
+        // Lock even zero-stock backorder products against concurrent archival.
+        await transaction.$queryRaw`
+          SELECT "id" FROM "Product"
+          WHERE "id" IN (${Prisma.join(
+            input.items.map(({ productId }) => productId),
+          )})
+          ORDER BY "id"
+          FOR UPDATE
+        `;
         const products = await transaction.product.findMany({
-          where: { id: { in: input.items.map(({ productId }) => productId) } },
+          where: {
+            id: { in: input.items.map(({ productId }) => productId) },
+            isActive: true,
+          },
         });
         const productsById = new Map(
           products.map((product) => [product.id, product]),
@@ -287,10 +320,7 @@ export async function createOrderRecord(
       throw new OrderRepositoryError("total_out_of_range");
     }
 
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2034"
-    ) {
+    if (isTransactionConflict(error)) {
       throw new OrderRepositoryError("inventory_conflict");
     }
 

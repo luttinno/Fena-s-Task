@@ -69,6 +69,7 @@ model Product {
   shortDescription          String
   inStock                   Int              @default(0)
   allowSellingWhenOutOfStock Boolean          @default(false)
+  isActive                  Boolean          @default(true)
   category                  ProductCategory?
   imageFilename             String?
   priceListGbpMinor         Int?

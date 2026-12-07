@@ -10,20 +10,20 @@ import test from "node:test";
 const databaseUrl = process.env.CATALOGUE_TEST_DATABASE_URL;
 const run = promisify(execFile);
 const expectedImages = new Map([
-  ["dev-sample-chair", "chair.jpg"],
-  ["dev-sample-headphones", "headphone.jpg"],
-  ["dev-sample-made-to-order", "microphone.jpg"],
-  ["dev-sample-uncategorized", "hub.jpg"],
-  ["dev-sample-eur-only", "mouse.jpg"],
-  ["dev-sample-webcam", "camera.jpg"],
-  ["dev-sample-pc-case", "case.jpg"],
-  ["dev-sample-cpu-cooler", "cooler.jpg"],
-  ["dev-sample-processor", "CPU.jpg"],
-  ["dev-sample-keyboard", "keyboard.jpg"],
-  ["dev-sample-monitor", "monitor.jpg"],
-  ["dev-sample-motherboard", "motherboard.jpg"],
-  ["dev-sample-memory", "RAM.jpg"],
-  ["dev-sample-graphics-card", "video-card.jpg"],
+  ["demo-catalogue-chair", "chair.jpg"],
+  ["demo-catalogue-headphones", "headphone.jpg"],
+  ["demo-catalogue-microphone", "microphone.jpg"],
+  ["demo-catalogue-usb-hub", "hub.jpg"],
+  ["demo-catalogue-mouse", "mouse.jpg"],
+  ["demo-catalogue-webcam", "camera.jpg"],
+  ["demo-catalogue-pc-case", "case.jpg"],
+  ["demo-catalogue-cpu-cooler", "cooler.jpg"],
+  ["demo-catalogue-processor", "CPU.jpg"],
+  ["demo-catalogue-keyboard", "keyboard.jpg"],
+  ["demo-catalogue-monitor", "monitor.jpg"],
+  ["demo-catalogue-motherboard", "motherboard.jpg"],
+  ["demo-catalogue-memory", "RAM.jpg"],
+  ["demo-catalogue-graphics-card", "video-card.jpg"],
 ]);
 
 test(
@@ -69,6 +69,7 @@ test(
       await seed();
       const products = await prisma.product.findMany();
       assert.equal(products.length, 14);
+      assert.ok(products.every((product) => product.isActive));
       assert.equal(new Set(products.map((product) => product.id)).size, 14);
       assert.equal(
         new Set(products.map((product) => product.imageFilename)).size,
@@ -115,17 +116,30 @@ test(
       }
 
       await prisma.product.update({
-        where: { id: "dev-sample-chair" },
+        where: { id: "demo-catalogue-chair" },
         data: {
           inStock: 2,
           priceListGbpMinor: 12500,
           imageFilename: "custom.jpg",
           name: "Custom chair",
+          isActive: false,
         },
       });
       await prisma.customer.update({
         where: { id: "dev-sample-customer-gb" },
         data: { name: "Custom customer" },
+      });
+      await prisma.product.create({
+        data: {
+          id: "dev-sample-made-to-order",
+          name: "Historical Gaming Chair",
+          shortDescription: "A historical chair.",
+          inStock: 0,
+          allowSellingWhenOutOfStock: true,
+          category: "furniture",
+          priceListGbpMinor: 2500,
+          isActive: false,
+        },
       });
       await prisma.order.create({
         data: {
@@ -143,7 +157,7 @@ test(
           items: {
             create: {
               id: "catalogue-test-item",
-              productId: "dev-sample-chair",
+              productId: "dev-sample-made-to-order",
               productName: "Historical chair",
               productShortDescription: "Historical description",
               productCategory: "furniture",
@@ -196,7 +210,9 @@ test(
           where: { id: "catalogue-test-order" },
         });
         await prisma.product.deleteMany({
-          where: { id: { in: [...expectedImages.keys()] } },
+          where: {
+            id: { in: [...expectedImages.keys(), "dev-sample-made-to-order"] },
+          },
         });
         await prisma.customer.deleteMany({
           where: {

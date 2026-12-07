@@ -31,6 +31,9 @@ instructions.
 - Product lists also return `data.pageSize` and `data.total`. Products are
   ordered by name and ID, and rows and total come from the same database
   snapshot. Product pages are limited to 10,000 and page sizes to 100.
+- Only active products appear in product lists or can be used in new orders.
+  An inactive product ID is rejected as `PRODUCT_NOT_FOUND`; historical
+  order details continue to use their saved product snapshots.
 - Each product has an `imageUrl`: a same-origin `/api/products/:productId/image`
   path, or `null` when no valid filename is configured. The image endpoint
   serves JPEG, PNG, or WebP files from the backend's product assets with a

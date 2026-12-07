@@ -161,6 +161,29 @@ test("due orders expire and release reserved stock once, including after worker 
   assert.equal(await stock(), initialStock);
 });
 
+test("expiration releases reserved stock for an archived product", async () => {
+  const initialStock = await stock();
+  const orderId = await createOrder(2);
+  try {
+    await prisma.product.update({
+      where: { id: productId },
+      data: { isActive: false },
+    });
+    await setExpiredAt(orderId);
+    assert.equal(await expireDueOrders(new Date()), 1);
+    const product = await prisma.product.findUniqueOrThrow({
+      where: { id: productId },
+    });
+    assert.equal(product.inStock, initialStock);
+    assert.equal(product.isActive, false);
+  } finally {
+    await prisma.product.update({
+      where: { id: productId },
+      data: { isActive: true },
+    });
+  }
+});
+
 test("successfully paid orders never expire or release stock", async () => {
   const initialStock = await stock();
   const orderId = await createOrder(2);

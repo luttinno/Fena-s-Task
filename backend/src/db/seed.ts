@@ -52,7 +52,7 @@ const customers: Prisma.CustomerCreateInput[] = [
 
 const products: Prisma.ProductCreateInput[] = [
   {
-    id: "dev-sample-chair",
+    id: "demo-catalogue-chair",
     name: "Ergonomic Gaming Chair",
     shortDescription: "High-back chair with padded armrests.",
     inStock: 5,
@@ -63,7 +63,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 14999,
   },
   {
-    id: "dev-sample-headphones",
+    id: "demo-catalogue-headphones",
     name: "Over-Ear Headphones",
     shortDescription: "Over-ear headphones with cushioned ear cups.",
     inStock: 0,
@@ -74,7 +74,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 8999,
   },
   {
-    id: "dev-sample-made-to-order",
+    id: "demo-catalogue-microphone",
     name: "USB Desktop Microphone",
     shortDescription: "Desktop microphone with a stand and USB cable.",
     inStock: 0,
@@ -85,7 +85,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 3000,
   },
   {
-    id: "dev-sample-uncategorized",
+    id: "demo-catalogue-usb-hub",
     name: "Four-Port USB Hub",
     shortDescription: "Compact USB hub with four ports.",
     inStock: 2,
@@ -96,7 +96,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 600,
   },
   {
-    id: "dev-sample-eur-only",
+    id: "demo-catalogue-mouse",
     name: "Wired Gaming Mouse",
     shortDescription: "Wired mouse with side buttons.",
     inStock: 3,
@@ -107,7 +107,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 1599,
   },
   {
-    id: "dev-sample-webcam",
+    id: "demo-catalogue-webcam",
     name: "Desktop Webcam",
     shortDescription: "Webcam with an adjustable monitor clip.",
     inStock: 12,
@@ -118,7 +118,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 3499,
   },
   {
-    id: "dev-sample-pc-case",
+    id: "demo-catalogue-pc-case",
     name: "RGB Mid-Tower PC Case",
     shortDescription: "Tower computer case with illuminated fans.",
     inStock: 6,
@@ -129,7 +129,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 8999,
   },
   {
-    id: "dev-sample-cpu-cooler",
+    id: "demo-catalogue-cpu-cooler",
     name: "Triple-Fan Liquid CPU Cooler",
     shortDescription: "Liquid processor cooler with a three-fan radiator.",
     inStock: 5,
@@ -140,7 +140,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 11499,
   },
   {
-    id: "dev-sample-processor",
+    id: "demo-catalogue-processor",
     name: "High-Performance Desktop Processor",
     shortDescription: "Desktop processor for a compatible motherboard.",
     inStock: 4,
@@ -151,7 +151,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 39999,
   },
   {
-    id: "dev-sample-keyboard",
+    id: "demo-catalogue-keyboard",
     name: "RGB Gaming Keyboard",
     shortDescription: "Wired compact keyboard with illuminated keys.",
     inStock: 10,
@@ -162,7 +162,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 5799,
   },
   {
-    id: "dev-sample-monitor",
+    id: "demo-catalogue-monitor",
     name: "Curved Desktop Monitor",
     shortDescription: "Curved widescreen monitor with a desktop stand.",
     inStock: 7,
@@ -173,7 +173,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 22999,
   },
   {
-    id: "dev-sample-motherboard",
+    id: "demo-catalogue-motherboard",
     name: "Desktop Motherboard",
     shortDescription: "Motherboard for building a compatible desktop PC.",
     inStock: 5,
@@ -184,7 +184,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 13999,
   },
   {
-    id: "dev-sample-memory",
+    id: "demo-catalogue-memory",
     name: "RGB Desktop Memory Kit",
     shortDescription: "Two illuminated memory modules for a desktop PC.",
     inStock: 9,
@@ -195,7 +195,7 @@ const products: Prisma.ProductCreateInput[] = [
     priceListEurMinor: 7999,
   },
   {
-    id: "dev-sample-graphics-card",
+    id: "demo-catalogue-graphics-card",
     name: "Triple-Fan Graphics Card",
     shortDescription: "Desktop graphics card with triple-fan cooling.",
     inStock: 3,

@@ -1,185 +1,154 @@
-# Refreshing the demo catalogue
+# Replacing the demo catalogue safely
 
-This is a manual procedure for a **dedicated demo database**. Do not run it
-against production. Back up the database, verify the connection host and
-database name, and review the queries before executing them. No SQL is run
-automatically by this project.
+This procedure is for the intended **demo database**, not production. The
+five existing products remain in PostgreSQL and retain their IDs, stock,
+prices and order references; only their `isActive` flag changes. The 14 new
+products use different IDs. Existing orders, order items, customers, coupons,
+payments and refunds are not modified.
 
-The existing `dev-sample-made-to-order` fixture would become a USB desktop
-microphone; `dev-sample-uncategorized` would become a four-port USB hub.
-Their IDs and existing stock, prices and selling rules stay unchanged. These
-are changes to product identity, so neither fixture may be repurposed if it
-has any order-item references, even historical ones. The other three fixtures
-keep their existing product identities. The mouse gains a GBP price only if
-it currently has none.
+The assistant has not connected to Neon. Review and execute these steps
+yourself only after making a backup and verifying the target database. Stop
+the API, worker and any other writers for the entire maintenance window.
+Keep the API stopped until the application version that filters inactive
+products is installed. Do not run the seed against this database before
+reviewing this procedure.
 
-First inspect the whole catalogue and the old fixtures' order references.
-The agent has not inspected Neon, so these counts are unknown until you run
-the queries yourself.
+## 1. Inspect and apply the migration
+
+In an interactive PostgreSQL connection, inspect the current products and
+order references. Confirm the five IDs below are the intended old products.
+References are expected and do not prevent archival.
 
 ```sql
 SELECT current_database(), current_user;
-SELECT "id", "name", "shortDescription", "category", "inStock",
-       "allowSellingWhenOutOfStock", "priceListGbpMinor", "priceListEurMinor",
-       "imageFilename"
-FROM "Product"
-ORDER BY "id";
-
-SELECT p."id", p."name", count(i."id") AS order_item_references
-FROM "Product" p
-LEFT JOIN "OrderItem" i ON i."productId" = p."id"
-WHERE p."id" IN ('dev-sample-chair', 'dev-sample-headphones',
-                 'dev-sample-made-to-order', 'dev-sample-uncategorized',
-                 'dev-sample-eur-only')
-GROUP BY p."id", p."name"
+SELECT p."id", p."name", p."inStock", p."allowSellingWhenOutOfStock",
+       p."priceListGbpMinor", p."priceListEurMinor", p."imageFilename",
+       count(i."id") AS order_item_references
+FROM "Product" p LEFT JOIN "OrderItem" i ON i."productId" = p."id"
+GROUP BY p."id"
 ORDER BY p."id";
 ```
 
-If either product to be repurposed has references, **stop**. Keep the product
-and its order history; do not delete or repurpose it. Achieving exactly 14
-visible products then requires a separately agreed archival or catalogue
-filtering strategy. Likewise, stop if there are extra products, missing old
-fixtures, or customized records that you do not want changed.
+Confirm that the seven previous migrations are applied and that the migration
+below is the only pending migration, back up the database, and verify the
+configured connection points to the intended demo database. Stop if the
+migration history differs. Prisma's status command may return a nonzero exit
+code while this migration is pending.
+Use Prisma's normal migration deployment to apply the additive
+`20261207020000_product_is_active` migration and record it in Prisma's
+migration history:
 
-Stop the API and worker and prevent other writers during the maintenance
-window. On one interactive connection, begin a transaction, lock product and
-order-item writes, and recheck references:
+```powershell
+npm run db:status --workspace @fena/backend
+npm run db:migrate:deploy --workspace @fena/backend
+npm run db:status --workspace @fena/backend
+```
+
+The migration adds a non-null `isActive` boolean defaulting to `true`; it does
+not archive anything. It is separate from the transaction below. Do not run
+its SQL manually and then leave Prisma's migration history out of sync. If
+the migration fails, stop and investigate before continuing.
+
+## 2. Archive and insert in one transaction
+
+Use one interactive connection. Review the rows and names below first. This
+transaction locks product writes, checks the five old IDs exist, and refuses
+unexpected active products or conflicting new IDs. `ON CONFLICT DO NOTHING`
+preserves existing new-product stock and prices. It never overwrites a
+customized row or reactivates an inactive one; a mismatched fixture aborts
+instead. Existing unrelated inactive products are left alone.
 
 ```sql
 BEGIN;
-LOCK TABLE "Product", "OrderItem" IN SHARE ROW EXCLUSIVE MODE;
-SELECT p."id", p."name", count(i."id") AS order_item_references
-FROM "Product" p
-LEFT JOIN "OrderItem" i ON i."productId" = p."id"
-WHERE p."id" IN ('dev-sample-made-to-order', 'dev-sample-uncategorized')
-GROUP BY p."id", p."name"
-ORDER BY p."id";
-```
+LOCK TABLE "Product" IN SHARE ROW EXCLUSIVE MODE;
 
-If either count is nonzero or either row is missing, run `ROLLBACK;` and stop.
-Otherwise, run the statements below. Updates use exact fixture guards and
-never overwrite customized filenames, stock or prices. The two identity
-changes also require no order references and the original stock, price and
-selling-rule values. Conflicting new IDs are left untouched.
+CREATE TEMP TABLE new_catalogue (
+  id text PRIMARY KEY, name text NOT NULL, description text NOT NULL,
+  stock integer NOT NULL, backorder boolean NOT NULL, category text NOT NULL,
+  filename text NOT NULL, gbp integer NOT NULL, eur integer NOT NULL
+) ON COMMIT DROP;
 
-```sql
-UPDATE "Product" AS p
-SET "name" = f.new_name, "shortDescription" = f.new_description,
-    "imageFilename" = COALESCE(p."imageFilename", f.filename)
-FROM (VALUES
-  ('dev-sample-chair', 'Development Sample Chair',
-   'Fictional furniture product for development.',
-   'Ergonomic Gaming Chair', 'High-back chair with padded armrests.', 'chair.jpg'),
-  ('dev-sample-headphones', 'Development Sample Headphones',
-   'Fictional electronics product with no available stock.',
-   'Over-Ear Headphones', 'Over-ear headphones with cushioned ear cups.', 'headphone.jpg'),
-  ('dev-sample-eur-only', 'Development Sample EUR-only Item',
-   'Fictional product without a GBP price.',
-   'Wired Gaming Mouse', 'Wired mouse with side buttons.', 'mouse.jpg')
-) AS f(id, old_name, old_description, new_name, new_description, filename)
-WHERE p."id" = f.id
-  AND ((p."name" = f.old_name AND p."shortDescription" = f.old_description)
-       OR (p."name" = f.new_name AND p."shortDescription" = f.new_description))
-  AND ((f.id = 'dev-sample-chair' AND p."category" = 'furniture')
-       OR (f.id <> 'dev-sample-chair' AND p."category" = 'electronics'))
-  AND (p."imageFilename" IS NULL OR p."imageFilename" = f.filename)
-RETURNING p."id", p."name", p."imageFilename";
+INSERT INTO new_catalogue VALUES
+  ('demo-catalogue-chair', 'Ergonomic Gaming Chair', 'High-back chair with padded armrests.', 5, false, 'furniture', 'chair.jpg', 12999, 14999),
+  ('demo-catalogue-headphones', 'Over-Ear Headphones', 'Over-ear headphones with cushioned ear cups.', 0, false, 'electronics', 'headphone.jpg', 7999, 8999),
+  ('demo-catalogue-microphone', 'USB Desktop Microphone', 'Desktop microphone with a stand and USB cable.', 0, true, 'electronics', 'microphone.jpg', 2500, 3000),
+  ('demo-catalogue-usb-hub', 'Four-Port USB Hub', 'Compact USB hub with four ports.', 2, false, 'electronics', 'hub.jpg', 500, 600),
+  ('demo-catalogue-mouse', 'Wired Gaming Mouse', 'Wired mouse with side buttons.', 3, false, 'electronics', 'mouse.jpg', 1399, 1599),
+  ('demo-catalogue-webcam', 'Desktop Webcam', 'Webcam with an adjustable monitor clip.', 12, false, 'electronics', 'camera.jpg', 2999, 3499),
+  ('demo-catalogue-pc-case', 'RGB Mid-Tower PC Case', 'Tower computer case with illuminated fans.', 6, false, 'electronics', 'case.jpg', 7999, 8999),
+  ('demo-catalogue-cpu-cooler', 'Triple-Fan Liquid CPU Cooler', 'Liquid processor cooler with a three-fan radiator.', 5, false, 'electronics', 'cooler.jpg', 9999, 11499),
+  ('demo-catalogue-processor', 'High-Performance Desktop Processor', 'Desktop processor for a compatible motherboard.', 4, false, 'electronics', 'CPU.jpg', 34999, 39999),
+  ('demo-catalogue-keyboard', 'RGB Gaming Keyboard', 'Wired compact keyboard with illuminated keys.', 10, false, 'electronics', 'keyboard.jpg', 4999, 5799),
+  ('demo-catalogue-monitor', 'Curved Desktop Monitor', 'Curved widescreen monitor with a desktop stand.', 7, false, 'electronics', 'monitor.jpg', 19999, 22999),
+  ('demo-catalogue-motherboard', 'Desktop Motherboard', 'Motherboard for building a compatible desktop PC.', 5, false, 'electronics', 'motherboard.jpg', 11999, 13999),
+  ('demo-catalogue-memory', 'RGB Desktop Memory Kit', 'Two illuminated memory modules for a desktop PC.', 9, false, 'electronics', 'RAM.jpg', 6999, 7999),
+  ('demo-catalogue-graphics-card', 'Triple-Fan Graphics Card', 'Desktop graphics card with triple-fan cooling.', 3, false, 'electronics', 'video-card.jpg', 49999, 57999);
 
-UPDATE "Product" AS p
-SET "priceListGbpMinor" = 1399
-WHERE p."id" = 'dev-sample-eur-only'
-  AND p."name" = 'Wired Gaming Mouse'
-  AND p."shortDescription" = 'Wired mouse with side buttons.'
-  AND p."priceListGbpMinor" IS NULL
-RETURNING p."id", p."priceListGbpMinor";
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM "Product" WHERE "id" IN
+      ('dev-sample-chair', 'dev-sample-headphones', 'dev-sample-made-to-order',
+       'dev-sample-uncategorized', 'dev-sample-eur-only')) <> 5 THEN
+    RAISE EXCEPTION 'Expected five old fixture IDs; inspect before proceeding';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM "Product" p
+    WHERE p."isActive"
+      AND p."id" NOT IN ('dev-sample-chair', 'dev-sample-headphones',
+        'dev-sample-made-to-order', 'dev-sample-uncategorized', 'dev-sample-eur-only')
+      AND NOT EXISTS (SELECT 1 FROM new_catalogue n WHERE n.id = p."id")
+  ) THEN
+    RAISE EXCEPTION 'Unexpected active products; inspect before proceeding';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM "Product" p JOIN new_catalogue n ON n.id = p."id"
+    WHERE p."name" IS DISTINCT FROM n.name
+       OR p."shortDescription" IS DISTINCT FROM n.description
+       OR p."category"::text IS DISTINCT FROM n.category
+       OR p."imageFilename" IS DISTINCT FROM n.filename
+       OR NOT p."isActive"
+  ) THEN
+    RAISE EXCEPTION 'Conflicting or inactive new fixture; inspect before proceeding';
+  END IF;
+END $$;
 
-UPDATE "Product" AS p
-SET "name" = 'USB Desktop Microphone',
-    "shortDescription" = 'Desktop microphone with a stand and USB cable.',
-    "category" = 'electronics', "imageFilename" = 'microphone.jpg'
-WHERE p."id" = 'dev-sample-made-to-order'
-  AND ((p."name", p."shortDescription") IN (
-    ('Development Sample Made-to-Order Item', 'Fictional product that permits selling out of stock.'),
-    ('Made-to-Order Gaming Chair', 'High-back gaming chair available to order.')))
-  AND p."category" = 'furniture' AND p."inStock" = 0
-  AND p."allowSellingWhenOutOfStock" = true
-  AND p."priceListGbpMinor" = 2500 AND p."priceListEurMinor" = 3000
-  AND (p."imageFilename" IS NULL OR p."imageFilename" = 'chair.jpg')
-  AND NOT EXISTS (SELECT 1 FROM "OrderItem" i WHERE i."productId" = p."id")
-RETURNING p."id", p."name", p."imageFilename";
-
-UPDATE "Product" AS p
-SET "name" = 'Four-Port USB Hub',
-    "shortDescription" = 'Compact USB hub with four ports.',
-    "category" = 'electronics', "imageFilename" = 'hub.jpg'
-WHERE p."id" = 'dev-sample-uncategorized'
-  AND ((p."name", p."shortDescription") IN (
-    ('Development Sample Uncategorized Item', 'Fictional product without a category.'),
-    ('Universal Desk Accessory', 'A general-purpose desk accessory.')))
-  AND p."category" IS NULL AND p."inStock" = 2
-  AND p."allowSellingWhenOutOfStock" = false
-  AND p."priceListGbpMinor" = 500 AND p."priceListEurMinor" = 600
-  AND p."imageFilename" IS NULL
-  AND NOT EXISTS (SELECT 1 FROM "OrderItem" i WHERE i."productId" = p."id")
-RETURNING p."id", p."name", p."imageFilename";
+UPDATE "Product" SET "isActive" = false
+WHERE "id" IN ('dev-sample-chair', 'dev-sample-headphones',
+  'dev-sample-made-to-order', 'dev-sample-uncategorized', 'dev-sample-eur-only')
+  AND "isActive" = true
+RETURNING "id", "name", "isActive";
 
 INSERT INTO "Product"
   ("id", "name", "shortDescription", "inStock", "allowSellingWhenOutOfStock",
-   "category", "imageFilename", "priceListGbpMinor", "priceListEurMinor", "updatedAt")
-VALUES
-  ('dev-sample-webcam', 'Desktop Webcam', 'Webcam with an adjustable monitor clip.', 12, false, 'electronics', 'camera.jpg', 2999, 3499, now()),
-  ('dev-sample-pc-case', 'RGB Mid-Tower PC Case', 'Tower computer case with illuminated fans.', 6, false, 'electronics', 'case.jpg', 7999, 8999, now()),
-  ('dev-sample-cpu-cooler', 'Triple-Fan Liquid CPU Cooler', 'Liquid processor cooler with a three-fan radiator.', 5, false, 'electronics', 'cooler.jpg', 9999, 11499, now()),
-  ('dev-sample-processor', 'High-Performance Desktop Processor', 'Desktop processor for a compatible motherboard.', 4, false, 'electronics', 'CPU.jpg', 34999, 39999, now()),
-  ('dev-sample-keyboard', 'RGB Gaming Keyboard', 'Wired compact keyboard with illuminated keys.', 10, false, 'electronics', 'keyboard.jpg', 4999, 5799, now()),
-  ('dev-sample-monitor', 'Curved Desktop Monitor', 'Curved widescreen monitor with a desktop stand.', 7, false, 'electronics', 'monitor.jpg', 19999, 22999, now()),
-  ('dev-sample-motherboard', 'Desktop Motherboard', 'Motherboard for building a compatible desktop PC.', 5, false, 'electronics', 'motherboard.jpg', 11999, 13999, now()),
-  ('dev-sample-memory', 'RGB Desktop Memory Kit', 'Two illuminated memory modules for a desktop PC.', 9, false, 'electronics', 'RAM.jpg', 6999, 7999, now()),
-  ('dev-sample-graphics-card', 'Triple-Fan Graphics Card', 'Desktop graphics card with triple-fan cooling.', 3, false, 'electronics', 'video-card.jpg', 49999, 57999, now())
+   "category", "imageFilename", "priceListGbpMinor", "priceListEurMinor", "isActive", "updatedAt")
+SELECT id, name, description, stock, backorder, category::"ProductCategory",
+       filename, gbp, eur, true, now()
+FROM new_catalogue
 ON CONFLICT ("id") DO NOTHING
 RETURNING "id", "name", "imageFilename";
+
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM "Product" WHERE "isActive") <> 14
+     OR (SELECT count(DISTINCT "imageFilename") FROM "Product" WHERE "isActive") <> 14
+     OR (SELECT count(*) FROM "Product" p JOIN new_catalogue n ON n.id = p."id"
+         WHERE p."isActive" AND p."imageFilename" = n.filename) <> 14 THEN
+    RAISE EXCEPTION 'Active catalogue verification failed';
+  END IF;
+END $$;
+
+SELECT "id", "name", "isActive", "imageFilename", "inStock",
+       "priceListGbpMinor", "priceListEurMinor"
+FROM "Product" ORDER BY "isActive", "id";
+SELECT count(*) AS active_products,
+       count(DISTINCT "imageFilename") AS unique_active_images
+FROM "Product" WHERE "isActive";
 ```
 
-Review all 14 expected fixtures and the total. Before committing, confirm
-that every `matches_expected` value is true, all 14 rows exist, their image
-filenames are unique, and the total product count is exactly 14. Existing
-non-null prices are retained; verify they remain suitable. A skipped
-customized, referenced, missing, or conflicting row requires investigation;
-do not force the update.
-
-```sql
-WITH expected(id, name, description, category, filename) AS (VALUES
-  ('dev-sample-chair', 'Ergonomic Gaming Chair', 'High-back chair with padded armrests.', 'furniture', 'chair.jpg'),
-  ('dev-sample-headphones', 'Over-Ear Headphones', 'Over-ear headphones with cushioned ear cups.', 'electronics', 'headphone.jpg'),
-  ('dev-sample-made-to-order', 'USB Desktop Microphone', 'Desktop microphone with a stand and USB cable.', 'electronics', 'microphone.jpg'),
-  ('dev-sample-uncategorized', 'Four-Port USB Hub', 'Compact USB hub with four ports.', 'electronics', 'hub.jpg'),
-  ('dev-sample-eur-only', 'Wired Gaming Mouse', 'Wired mouse with side buttons.', 'electronics', 'mouse.jpg'),
-  ('dev-sample-webcam', 'Desktop Webcam', 'Webcam with an adjustable monitor clip.', 'electronics', 'camera.jpg'),
-  ('dev-sample-pc-case', 'RGB Mid-Tower PC Case', 'Tower computer case with illuminated fans.', 'electronics', 'case.jpg'),
-  ('dev-sample-cpu-cooler', 'Triple-Fan Liquid CPU Cooler', 'Liquid processor cooler with a three-fan radiator.', 'electronics', 'cooler.jpg'),
-  ('dev-sample-processor', 'High-Performance Desktop Processor', 'Desktop processor for a compatible motherboard.', 'electronics', 'CPU.jpg'),
-  ('dev-sample-keyboard', 'RGB Gaming Keyboard', 'Wired compact keyboard with illuminated keys.', 'electronics', 'keyboard.jpg'),
-  ('dev-sample-monitor', 'Curved Desktop Monitor', 'Curved widescreen monitor with a desktop stand.', 'electronics', 'monitor.jpg'),
-  ('dev-sample-motherboard', 'Desktop Motherboard', 'Motherboard for building a compatible desktop PC.', 'electronics', 'motherboard.jpg'),
-  ('dev-sample-memory', 'RGB Desktop Memory Kit', 'Two illuminated memory modules for a desktop PC.', 'electronics', 'RAM.jpg'),
-  ('dev-sample-graphics-card', 'Triple-Fan Graphics Card', 'Desktop graphics card with triple-fan cooling.', 'electronics', 'video-card.jpg')
-)
-SELECT e.id, p."name", p."imageFilename", p."category",
-       p."priceListGbpMinor", p."priceListEurMinor",
-       COALESCE(p."name" = e.name AND p."shortDescription" = e.description
-                AND p."category"::text = e.category AND p."imageFilename" = e.filename
-                AND p."priceListGbpMinor" IS NOT NULL AND p."priceListEurMinor" IS NOT NULL,
-                false) AS matches_expected
-FROM expected e LEFT JOIN "Product" p ON p."id" = e.id
-ORDER BY e.id;
-
-SELECT count(*) AS total_products,
-       count(DISTINCT "imageFilename") AS distinct_image_filenames
-FROM "Product";
-```
-
-If everything is correct, run `COMMIT;` in the same connection. Otherwise run
-`ROLLBACK;`; disconnecting without a commit also rolls back. Restart the API
-and worker only after finishing. No customers, coupons, orders or order
-snapshots are changed. Re-running the seed only inserts missing fixtures; it
-does not update existing rows.
+Review the results: five old rows must be inactive, the 14 new rows active,
+and both counts must be 14. Compare old stock and prices with the inspection
+results. If correct, execute `COMMIT;` on the same connection. Otherwise, or
+if any statement fails, execute `ROLLBACK;` and investigate. Disconnecting
+without committing rolls back the transaction. Repeating the transaction
+preserves existing stock and prices; it stops rather than reactivating or
+overwriting customized new fixtures.

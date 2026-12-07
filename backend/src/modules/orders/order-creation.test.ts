@@ -287,6 +287,124 @@ test("creates an order with integer totals and product snapshots", async () => {
   assert.equal(product.inStock, 18);
 });
 
+test("archived products disappear from the catalogue and cannot be ordered, but historical details remain", async () => {
+  const productId = `test-archived-${suffix}`;
+  await prisma.product.create({
+    data: {
+      id: productId,
+      name: "Historical Test Product",
+      shortDescription: "A historical product.",
+      inStock: 0,
+      allowSellingWhenOutOfStock: true,
+      priceListGbpMinor: 500,
+    },
+  });
+  try {
+    const created = await postOrder({
+      customerEmail,
+      items: [{ productId, quantity: 1 }],
+    });
+    assert.equal(created.status, 201);
+    assert.ok(created.body.data);
+    const orderId = created.body.data.id;
+    const before = await fetch(`${baseUrl}/api/products?pageSize=100`);
+    const beforeBody = (await before.json()) as {
+      data: { total: number; items: Array<{ id: string }> };
+    };
+    assert.ok(beforeBody.data.items.some((item) => item.id === productId));
+
+    await prisma.product.update({
+      where: { id: productId },
+      data: { isActive: false },
+    });
+    const after = await fetch(`${baseUrl}/api/products?pageSize=100`);
+    const afterBody = (await after.json()) as {
+      data: { total: number; items: Array<{ id: string }> };
+    };
+    assert.equal(afterBody.data.total, beforeBody.data.total - 1);
+    assert.ok(!afterBody.data.items.some((item) => item.id === productId));
+    await expectError(
+      { customerEmail, items: [{ productId, quantity: 1 }] },
+      404,
+      "PRODUCT_NOT_FOUND",
+    );
+    const detail = await fetch(`${baseUrl}/api/orders/${orderId}`);
+    const detailBody = (await detail.json()) as ApiResponse;
+    assert.equal(detail.status, 200);
+    assert.equal(detailBody.data?.items[0].productId, productId);
+    assert.equal(
+      detailBody.data?.items[0].productName,
+      "Historical Test Product",
+    );
+    assert.equal(detailBody.data?.items[0].unitPriceMinor, 500);
+  } finally {
+    await prisma.order.deleteMany({
+      where: { items: { some: { productId } } },
+    });
+    await prisma.product.delete({ where: { id: productId } });
+  }
+});
+
+test("archival cannot race a zero-stock backorder into a new order", async () => {
+  const productId = `test-archive-race-${suffix}`;
+  await prisma.product.create({
+    data: {
+      id: productId,
+      name: "Archival Race Product",
+      shortDescription: "Backorder product.",
+      inStock: 0,
+      allowSellingWhenOutOfStock: true,
+      priceListGbpMinor: 500,
+    },
+  });
+  let release = () => {};
+  let signalLocked = () => {};
+  const locked = new Promise<void>((resolve) => {
+    signalLocked = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const archive = prisma.$transaction(
+    async (transaction) => {
+      await transaction.product.update({
+        where: { id: productId },
+        data: { isActive: false },
+      });
+      signalLocked();
+      await gate;
+    },
+    { timeout: 10_000 },
+  );
+  let request: ReturnType<typeof postOrder> | undefined;
+  try {
+    await Promise.race([locked, archive]);
+    request = postOrder({ customerEmail, items: [{ productId, quantity: 1 }] });
+    let waiting = false;
+    for (let attempt = 0; attempt < 60 && !waiting; attempt++) {
+      const result = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'
+        ) AS waiting
+      `;
+      waiting = result[0].waiting;
+      if (!waiting) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(waiting, "Order must wait for the product archival lock");
+    release();
+    await archive;
+    const result = await request;
+    assert.ok([404, 409].includes(result.status));
+    assert.equal(await prisma.orderItem.count({ where: { productId } }), 0);
+  } finally {
+    release();
+    await archive;
+    if (request) await request;
+    await prisma.product.delete({ where: { id: productId } });
+  }
+});
+
 test("serves only valid product image references with safe caching", async () => {
   const productId = productIds.stocked;
   const imagePath = `/api/products/${encodeURIComponent(productId)}/image`;
