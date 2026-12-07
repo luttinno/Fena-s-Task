@@ -1,14 +1,18 @@
 # Replacing the demo catalogue safely
 
+Use this guide only for the older five-product demo database. For a fresh
+database, follow the seed instructions in the [main README](../README.md)
+instead. This is a manual procedure; reading the guide does not change data.
+
 This procedure is for the intended **demo database**, not production. The
 five existing products remain in PostgreSQL and retain their IDs, stock,
 prices and order references; only their `isActive` flag changes. The 14 new
 products use different IDs. Existing orders, order items, customers, coupons,
 payments and refunds are not modified.
 
-The assistant has not connected to Neon. Review and execute these steps
-yourself only after making a backup and verifying the target database. Stop
-the API, worker and any other writers for the entire maintenance window.
+Review and execute these steps yourself only after making a backup and
+verifying the target database. Stop the API, worker and any other writers for
+the entire maintenance window.
 Keep the API stopped until the application version that filters inactive
 products is installed. Do not run the seed against this database before
 reviewing this procedure.
@@ -29,9 +33,11 @@ GROUP BY p."id"
 ORDER BY p."id";
 ```
 
-Migration `20261207020000_product_is_active` has already been applied, and
-Prisma reports all eight migrations up to date. Back up the database and
-verify that the configured connection points to the intended demo database.
+For the intended demo database, migration `20261207020000_product_is_active`
+has already been applied, and Prisma reported all eight migrations up to date.
+This is not a guarantee about another database or its current state. Back up
+the database and verify that the configured connection points to the intended
+demo database.
 If needed, check the migration status; stop if it differs:
 
 ```powershell
@@ -50,6 +56,9 @@ rows must match all expected fields, including stock and prices; a mismatch
 aborts before archival. `ON CONFLICT DO NOTHING` never overwrites an existing
 row or reactivates an inactive one. Existing unrelated inactive products are
 left alone.
+
+Run the complete block on the same connection. It begins a transaction but
+does not commit it; the final review and commit/rollback steps follow below.
 
 ```sql
 BEGIN;

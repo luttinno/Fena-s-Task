@@ -1,10 +1,9 @@
 # AI-assisted development
 
-AI-assisted development tools were used during this project to support
-requirements analysis and planning, technical exploration, implementation, test
-authoring, review, validation, issue correction, and documentation. The project
-owner provided requirements and reviewed the resulting work. The tools did not
-replace running the application, tests, or other checks.
+AI tools helped with planning, exploring the code, implementation, tests,
+review and documentation. The project owner provided the requirements and
+reviewed the work. AI assistance did not replace running the application,
+tests or other checks.
 
 Representative excerpts from actual project prompts:
 

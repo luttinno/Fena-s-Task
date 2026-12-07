@@ -1,24 +1,69 @@
 # API reference
 
-All endpoints are under `/api`. Business success responses use a `data`
-envelope; health endpoints return a status object. Errors use `error.code` and
-a user-safe `error.message`. Request bodies, parameters, and filters are
-validated by the backend. The README contains example payloads and local usage
-instructions.
+All endpoints start with `/api`. Successful business responses contain a
+`data` property; health endpoints return a status object. Errors contain
+`error.code` and a user-safe `error.message`. The backend validates request
+bodies, parameters and filters.
+
+See the [main README](../README.md) for setup and sample customers. The API
+has no authentication; use fictional data and do not expose it publicly
+without protection.
 
 | Method and path                              | Purpose                                                                                                                                |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/products`                          | Paginated catalog; `page` defaults to 1 and `pageSize` to 20 (maximum 100).                                                            |
+| `GET /api/products`                          | Paginated active products; supports `page`, `pageSize`, and `search`.                                                                |
 | `GET /api/products/:productId/image`         | Serve the product's image, or return 404 if unavailable.                                                                               |
 | `POST /api/orders`                           | Create an order using an existing customer's email, product IDs, positive integer quantities, and optional coupon code. Returns `201`. |
 | `GET /api/orders`                            | Paginated orders; supports `page`, `pageSize`, `search`, and `status` filters.                                                         |
 | `GET /api/orders/:orderId`                   | Order snapshot, payment deadline, and payment/refund statuses.                                                                         |
 | `POST /api/orders/:orderId/payments/attempt` | Simulate a payment outcome; requires an `Idempotency-Key` header.                                                                      |
 | `POST /api/orders/:orderId/refunds`          | Request a simulated full refund; clients cannot provide a refund amount.                                                               |
-| `GET /api/email-activity`                    | Read newest-first outbox jobs and summary counts; accepts `page` (1–10,000) and `pageSize` (1–100), defaulting to 1 and 20.            |
+| `GET /api/email-activity`                    | Read email jobs and summary counts; supports `page`, `pageSize`, `search`, and `status`.                                               |
 | `GET /api/worker-status`                     | Read the worker heartbeat status.                                                                                                      |
 | `GET /api/health`                            | Process health.                                                                                                                        |
 | `GET /api/ready`                             | Database readiness.                                                                                                                    |
+
+## Example requests
+
+These examples assume the API is running at `http://localhost:3000` and the
+development seed is installed. Replace the product ID or order ID when using
+different data. Do not send real customer data to this unauthenticated demo.
+
+Browse products or search by name or description:
+
+```text
+GET /api/products?page=1&pageSize=10&search=chair
+```
+
+Create an order with `POST /api/orders` and a JSON body:
+
+```json
+{
+  "customerEmail": "gb.sample@example.test",
+  "items": [{ "productId": "demo-catalogue-chair", "quantity": 1 }],
+  "couponCode": "DEV-FURNITURE-15"
+}
+```
+
+The coupon is optional. The API calculates prices, discounts and VAT; do not
+send totals in the request.
+
+To simulate a payment, send `POST /api/orders/:orderId/payments/attempt` with a
+unique `Idempotency-Key` header and a JSON body:
+
+```json
+{ "outcome": "succeeded" }
+```
+
+Use `"failed"` to simulate failure. Reuse the same key only when retrying the
+same request. To request a full refund, send
+`POST /api/orders/:orderId/refunds` without an amount.
+
+Filter email activity by recipient and status:
+
+```text
+GET /api/email-activity?page=1&pageSize=10&search=example.test&status=sent
+```
 
 ## Contract notes
 
@@ -30,7 +75,8 @@ instructions.
   `pending_payment`, `paid`, `payment_failed`, `expired`, and `refunded`.
 - Product lists also return `data.pageSize` and `data.total`. Products are
   ordered by name and ID, and rows and total come from the same database
-  snapshot. Product pages are limited to 10,000 and page sizes to 100.
+  snapshot. Pages default to 1 and are limited to 10,000; page sizes default
+  to 20 and are limited to 100.
   The optional `search` parameter (maximum 128 characters after trimming)
   matches product names or short descriptions case-insensitively; an empty
   search lists all active products. Total and pagination use the same filter.
@@ -61,6 +107,8 @@ instructions.
   one full refund is allowed per order.
 - Email activity returns `data.items`, `data.page`, `data.hasMore`, and
   `data.summary` with `total`, `sent`, `pending`, and `failed` counts.
+  Pages default to 1 and are limited to 10,000; page sizes default to 20
+  and are limited to 100.
   Jobs and summary counts come from the same database snapshot, ordered by
   creation time and ID descending.
   Optional `search` (trimmed, maximum 128 characters) matches recipient email

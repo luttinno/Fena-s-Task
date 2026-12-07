@@ -1,8 +1,9 @@
 # Assessment checklist
 
-This concise mapping follows the supplied Fena assessment. It describes the
-implementation and its limitations; run the checks in the README for current
-test results. Deployment is not required by the assessment.
+This table maps the supplied Fena assessment to the implementation. "Complete
+and verified" describes earlier verification, not a guarantee about the
+current checkout. Run the checks in the [main README](../README.md) for
+current results. Deployment is not required by the assessment.
 
 | Requirement | Status | Evidence or limitation |
 | --- | --- | --- |

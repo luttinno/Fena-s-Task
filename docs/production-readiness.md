@@ -1,7 +1,13 @@
 # Deployment preparation and limitations
 
 Deployment is optional for the assessment. Payments, refunds and email delivery
-are simulations.
+are simulations. The application has no login or customer ownership checks.
+Do not expose it publicly without protection; read
+[Temporary demo safety](#temporary-demo-safety) before deploying.
+
+The sections below describe how the existing Render, Vercel and PostgreSQL
+configuration can be used, and what still needs attention. They do not imply
+that a deployment has been completed.
 
 ## Render API and worker
 
@@ -33,8 +39,9 @@ The equivalent `start:render` and `worker:render` workspace scripts are also
 available. These commands use injected environment variables, not a local `.env` file.
 On Render, the API binds to `0.0.0.0` and the assigned port; outside Render it
 continues to bind to `127.0.0.1`. Existing local commands are unchanged.
-`/api/health` checks liveness; `/api/ready` also checks the database. Monitor
-worker failures, retries and failed outbox jobs. Render may run old and new
+`/api/health` checks whether the API process is alive; `/api/ready` also checks
+the database connection. Monitor worker failures, retries and failed outbox
+jobs. Render may run old and new
 instances concurrently during deployments; ensure database capacity and
 backwards-compatible migrations.
 

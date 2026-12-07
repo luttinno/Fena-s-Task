@@ -2,13 +2,13 @@
 
 > Historical five-product procedure: this is superseded by the
 > [14-product catalogue refresh](./catalogue-refresh.md). Do not use the
-> steps below to prepare the refreshed catalogue.
+> steps below to prepare the refreshed catalogue. This page is retained for
+> historical reference, not as the current setup guide.
 
-The seed creates the revised names only when the five fixture IDs do not
-already exist. Rerunning it does not rename existing products or change their
-stock. No products were added; photos are shown for the chair, headphones,
-made-to-order chair and mouse. The uncategorized desk accessory uses the
-existing fallback icon.
+The former five-product seed created revised names only when those fixture
+IDs did not already exist. Rerunning it did not rename existing products or
+change their stock. The instructions below describe that older catalogue,
+not the current 14-product seed.
 
 To update an existing **demo** database, first take a backup and connect to
 the intended database with an interactive PostgreSQL client. Verify the

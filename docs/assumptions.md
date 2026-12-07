@@ -1,4 +1,8 @@
-# Coupon and VAT assumptions
+# Business rules and assumptions
+
+This guide records the decisions used by the demo. The backend applies these
+rules; the frontend displays the results. For an overview of the order flow,
+see [Architecture](./architecture.md).
 
 ## VAT rates
 
@@ -27,6 +31,8 @@ the application intentionally does not implement reduced rates.
   half-up to the nearest minor currency unit, then line discounts are summed.
 - VAT is calculated once on the post-discount order subtotal and rounded
   half-up to the nearest minor unit. All arithmetic uses integer minor units.
+- A minor unit is one penny or one cent. Rounding half-up means a half minor
+  unit rounds up to the next whole unit.
 - The order stores the coupon code, percentage, category, subtotal before
   discount, total discount, subtotal after discount, VAT rate, VAT amount, and
   final total. Each item stores its allocated discount and net line amount.
@@ -44,10 +50,11 @@ reservation transactionally and exactly once.
 ## Simulated payment
 
 Each order accepts one terminal payment result, identified by a required
-idempotency key. A repeated request with the same order, outcome, and key
-returns the stored result; reusing the key for different input or attempting a
-second payment under another key is rejected. Payment amount and currency are
-copied from the persisted order total and currency.
+idempotency key (a client-generated identifier for the request). A repeated
+request with the same order, outcome, and key returns the stored result;
+reusing the key for different input or attempting a second payment under another
+key is rejected. Payment amount and currency are copied from the persisted
+order total and currency.
 
 Success changes the order to `paid` and leaves reserved stock and order totals
 unchanged. Failure changes it to `payment_failed` and restores each
@@ -69,13 +76,13 @@ simulated email outbox described below.
   Once the persisted order status becomes `expired`, order read APIs report
   `paymentStatus: "expired"` from that terminal status rather than creating a
   synthetic payment record.
-- A successful payment inserts a unique email-outbox row in the same database
-  transaction. The worker simulates delivery and persists a safe preview and
-  outcome; it sends no real email.
-- Email attempts use a two-minute claim lease, retry up to five attempts, and
-  use exponential delays starting at one minute, capped at one hour. Failures
-  store a generic error code rather than adapter error contents. Exhausted jobs
-  remain in a visible `failed` state.
+- A successful payment creates an email job in the database in the same
+  transaction. The separate worker simulates delivery and saves a safe
+  preview and outcome; it sends no real email.
+- Email attempts use a two-minute claim lease (a temporary worker claim) and
+  retry up to five attempts. Delays grow exponentially from one minute, capped
+  at one hour. Failures store a generic error code rather than adapter error
+  contents. Exhausted jobs remain in a visible `failed` state.
 
 ## Full refunds
 

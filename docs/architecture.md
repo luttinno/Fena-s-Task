@@ -1,5 +1,8 @@
 # Architecture
 
+This guide explains the parts of the application and how an order moves
+between them. For setup instructions, see the [main README](../README.md).
+
 ## Current local architecture
 
 ```mermaid
@@ -19,10 +22,10 @@ flowchart LR
   Domain --> Payment[Simulated payment and refund operations]
 ```
 
-The HTTP application is a modular monolith. Routes validate and translate
-requests; module services and repositories own business rules and persistence.
-The worker is a separate process that uses the same database and backend
-modules. The browser does not connect to PostgreSQL.
+The API is one application organized into modules. Routes handle incoming
+requests, services apply business rules, and repositories read and write
+data. The worker is a separate process using the same database and backend
+modules. The browser talks to the API, not directly to PostgreSQL.
 
 ## Proposed production architecture
 
@@ -52,9 +55,12 @@ flowchart LR
 | Payment and email providers | Process real payment and email delivery | Simulated locally; real integrations are not required for this assessment |
 | Secrets and observability | Protect credentials; monitor API, worker, database, and failed jobs | Platform configuration is not implemented |
 
-The database-backed outbox and worker leases are the current durable job
-mechanism; a managed queue could replace or supplement polling if measured
-production workload justifies it.
+The outbox is a database table of email jobs. A worker temporarily claims a
+job using a lease, which helps prevent another worker from claiming it while
+the lease is valid. Because jobs are stored in the database, they can be
+retried after a restart.
+A managed queue could replace or supplement polling if production workload
+justifies it.
 The production payment adapter would also need provider idempotency and
 verified webhook handling before real payment outcomes could be trusted.
 
@@ -93,17 +99,20 @@ verified webhook handling before real payment outcomes could be trusted.
    and optionally a coupon code.
 3. The backend normalizes and looks up the customer, reloads product and coupon
    data, verifies currency/price/stock, and calculates totals in integer minor
-   units. The client cannot set trusted prices or totals.
+   units (for example, 100 pence is GBP 1.00). The client cannot set trusted
+   prices or totals.
 4. A serializable database transaction reserves eligible stock and creates the
    order with immutable customer, product, coupon, tax, and money snapshots.
-   The order receives a persisted ten-minute payment deadline.
+   These snapshots preserve the order values even if catalog data changes.
+   The order also receives a saved ten-minute payment deadline.
 5. The frontend displays server-calculated order values and retrieves the
    order snapshot through the read API.
 
 ### Payment and confirmation
 
 1. The client requests a simulated `succeeded` or `failed` result with an
-   idempotency key.
+   idempotency key, which lets a repeated request return the same result
+   without creating another payment.
 2. A database transaction checks the pending order state, records the payment,
    and performs the matching order/stock transition. A successful payment
    inserts a unique confirmation-email outbox row in the same transaction.
