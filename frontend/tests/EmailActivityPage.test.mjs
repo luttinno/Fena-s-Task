@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { JSDOM } from "jsdom";
 import React, { act } from "react";
-import { createRoot } from "react-dom/client";
 mock.module("react-loader-spinner", {
   namedExports: { Audio: () => React.createElement("span") },
 });
@@ -25,13 +24,14 @@ const response = (data) => new Response(JSON.stringify({ data }), {
   headers: { "content-type": "application/json" },
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   dom = new JSDOM("<!doctype html><div id='root'></div>", { url: "http://localhost" });
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.FormData = dom.window.FormData;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.getElementById("root");
+  const { createRoot } = await import("react-dom/client");
   root = createRoot(container);
 });
 
@@ -229,4 +229,115 @@ test("ignores an obsolete activity response after a page-size change", async () 
   })));
   assert.match(container.textContent, /Showing 0 of 0/);
   assert.doesNotMatch(container.textContent, /Showing 1–5 of 99/);
+});
+
+test("filters and refreshes email activity without stale results or losing pagination", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const requests = [];
+  let workerRequests = 0;
+  let resolveStale;
+  globalThis.fetch = (url) => {
+    if (url.includes("worker-status")) {
+      workerRequests += 1;
+      return Promise.resolve(response(running));
+    }
+    const params = new URL(url, "http://localhost").searchParams;
+    const request = {
+      page: Number(params.get("page")),
+      pageSize: Number(params.get("pageSize")),
+      search: params.get("search"),
+      status: params.get("status"),
+    };
+    requests.push(request);
+    if (request.page === 2 && !request.search && !request.status) {
+      return new Promise((resolve) => { resolveStale = resolve; });
+    }
+    const total = request.search === "no-match" ? 0 : request.search || request.status ? 12 : 25;
+    const items = Array.from({
+      length: Math.min(request.pageSize, Math.max(0, total - (request.page - 1) * request.pageSize)),
+    }, (_, index) => ({
+      id: `job-${(request.page - 1) * request.pageSize + index}`,
+      orderId: `order-${index}`,
+      recipientEmail: "demo@example.test",
+      status: request.status || "sent",
+      attempts: 1,
+      createdAt: "2026-01-01T00:00:00Z",
+      processedAt: null,
+      lastError: null,
+    }));
+    return Promise.resolve(response({
+      items,
+      page: request.page,
+      hasMore: request.page * request.pageSize < total,
+      summary: { total, sent: total, pending: 0, failed: 0 },
+    }));
+  };
+  await act(async () => root.render(React.createElement(EmailActivityPage)));
+  const button = (text) => [...container.querySelectorAll(".pagination button")]
+    .find((item) => item.textContent.trim() === text);
+  const search = container.querySelector('input[type="search"]');
+  const status = container.querySelector('select:not([aria-label])');
+  assert.equal(search.maxLength, 128);
+  assert.deepEqual([...status.options].map((option) => option.value),
+    ["", "pending", "processing", "sent", "failed"]);
+  const changeSearch = async (value) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(search, value);
+      search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+  };
+  const changeStatus = async (value) => {
+    await act(async () => {
+      status.value = value;
+      status.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+  };
+  await act(async () => button("2").click());
+  await changeSearch("demo");
+  await changeStatus("failed");
+  await act(async () => resolveStale(response({
+    ...emptyActivity,
+    summary: { total: 99, sent: 99, pending: 0, failed: 0 },
+  })));
+  assert.equal(requests.length, 2);
+  assert.doesNotMatch(container.textContent, /99/);
+  await act(async () => t.mock.timers.tick(299));
+  assert.equal(requests.length, 2);
+  await act(async () => t.mock.timers.tick(1));
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10, search: "demo", status: "failed" });
+  assert.match(container.textContent, /Showing 1–10 of 12/);
+  await act(async () => button("2").click());
+  assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10, search: "demo", status: "failed" });
+  const beforeRefresh = workerRequests;
+  await act(async () => t.mock.timers.tick(8_000));
+  assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10, search: "demo", status: "failed" });
+  assert.equal(workerRequests, beforeRefresh + 1);
+  assert.match(container.textContent, /Worker: Running/);
+  const pageSize = container.querySelector('[aria-label="Email jobs per page"]');
+  await act(async () => {
+    pageSize.value = "5";
+    pageSize.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 5, search: "demo", status: "failed" });
+  assert.match(container.textContent, /Showing 1–5 of 12/);
+  await act(async () => {
+    pageSize.value = "10";
+    pageSize.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  await act(async () => button("2").click());
+  await changeStatus("");
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10, search: "demo", status: null });
+  await changeStatus("sent");
+  await act(async () => button("2").click());
+  await changeSearch("");
+  await act(async () => t.mock.timers.tick(300));
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10, search: null, status: "sent" });
+  assert.equal(status.value, "sent");
+  await changeStatus("");
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10, search: null, status: null });
+  assert.match(container.textContent, /Showing 1–10 of 25/);
+  await changeSearch("no-match");
+  await act(async () => t.mock.timers.tick(300));
+  assert.match(container.textContent, /No email jobs found/);
+  assert.match(container.textContent, /Try a different search or status/);
 });

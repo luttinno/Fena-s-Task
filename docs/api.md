@@ -59,6 +59,10 @@ instructions.
   `data.summary` with `total`, `sent`, `pending`, and `failed` counts.
   Jobs and summary counts come from the same database snapshot, ordered by
   creation time and ID descending.
+  Optional `search` (trimmed, maximum 128 characters) matches recipient email
+  case-insensitively; optional `status` accepts `pending`, `processing`,
+  `sent`, or `failed`. Both filters apply to the jobs and all summary counts.
+  Subjects are generated during delivery and are not stored or searchable.
   `pending` includes pending and processing jobs. Each item contains `id`,
   `orderId`, `recipientEmail`, `status`, `attempts`, `createdAt`,
   `processedAt`, and a sanitized `lastError`. There is no last-attempt timestamp.

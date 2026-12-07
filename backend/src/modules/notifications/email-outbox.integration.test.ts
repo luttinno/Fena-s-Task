@@ -273,6 +273,82 @@ test("email activity returns real jobs, totals and stable newest-first paginatio
   assert.equal(emptyBody.data.hasMore, false);
 });
 
+test("email activity filters recipients and statuses with consistent totals", async () => {
+  const ids: string[] = [];
+  const statuses = ["pending", "processing", "sent", "failed", "sent"] as const;
+  const term = `filter-${suffix}`;
+  try {
+    for (const [index, status] of statuses.entries()) {
+      const orderId = await createPaidOrder();
+      ids.push(orderId);
+      await prisma.emailOutbox.update({
+        where: { orderId },
+        data: {
+          status,
+          recipientEmail:
+            index === 4 ? "other@example.test" : `${term}-${index}@example.test`,
+        },
+      });
+    }
+    type Activity = {
+      items: Array<{ orderId: string; status: string }>;
+      summary: { total: number; sent: number; pending: number; failed: number };
+      hasMore: boolean;
+    };
+    async function read(query: string): Promise<Activity> {
+      const response = await fetch(`${baseUrl}/api/email-activity?${query}`);
+      assert.equal(response.status, 200);
+      return ((await response.json()) as { data: Activity }).data;
+    }
+    const search = encodeURIComponent(` ${term.toUpperCase()} `);
+    const first = await read(`search=${search}&pageSize=2&page=1`);
+    const second = await read(`search=${search}&pageSize=2&page=2`);
+    assert.deepEqual(first.summary, {
+      total: 4,
+      sent: 1,
+      pending: 2,
+      failed: 1,
+    });
+    assert.deepEqual(second.summary, first.summary);
+    assert.equal(first.hasMore, true);
+    assert.equal(second.hasMore, false);
+    assert.deepEqual(
+      new Set([...first.items, ...second.items].map((item) => item.orderId)),
+      new Set(ids.slice(0, 4)),
+    );
+    for (const status of ["pending", "processing", "sent", "failed"] as const) {
+      const combined = await read(`search=${search}&status=${status}`);
+      assert.equal(combined.summary.total, 1);
+      assert.equal(combined.items[0].status, status);
+      assert.deepEqual(combined.summary, {
+        total: 1,
+        sent: status === "sent" ? 1 : 0,
+        pending: status === "pending" || status === "processing" ? 1 : 0,
+        failed: status === "failed" ? 1 : 0,
+      });
+      const onlyStatus = await read(`status=${status}`);
+      assert.equal(onlyStatus.summary.total, status === "sent" ? 2 : 1);
+    }
+    assert.equal(
+      (await read(`search=${search}&status=sent`)).items[0].orderId,
+      ids[2],
+    );
+    assert.equal((await read("search=no-match-xyz")).summary.total, 0);
+    assert.equal((await read("search=%20%20")).summary.total, 5);
+    for (const query of [
+      "status=unknown",
+      "status=sent&status=failed",
+      `search=${"x".repeat(129)}`,
+      "search=a&search=b",
+    ]) {
+      const response = await fetch(`${baseUrl}/api/email-activity?${query}`);
+      assert.equal(response.status, 400);
+    }
+  } finally {
+    await prisma.order.deleteMany({ where: { id: { in: ids } } });
+  }
+});
+
 test("worker status uses a shared recent heartbeat and becomes inactive when stale", async () => {
   const status = async () => {
     const response = await fetch(`${baseUrl}/api/worker-status`);

@@ -9,6 +9,7 @@ import {
   getWorkerStatus,
   listEmailActivity,
   type EmailActivity,
+  type EmailJob,
   type WorkerStatus,
 } from "./email-activity.api";
 
@@ -16,6 +17,13 @@ const workerLabels: Record<WorkerStatus["status"], string> = {
   running: "Running",
   inactive: "Not currently running",
   unknown: "Unknown",
+};
+
+const statusLabels: Record<EmailJob["status"], string> = {
+  pending: "Pending",
+  processing: "Processing",
+  sent: "Sent",
+  failed: "Failed",
 };
 
 function sameActivity(
@@ -50,6 +58,9 @@ function sameActivity(
 export function EmailActivityPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [activity, setActivity] = useState<EmailActivity | null>(null);
   const [worker, setWorker] = useState<WorkerStatus>({
     status: "unknown",
@@ -61,6 +72,12 @@ export function EmailActivityPage() {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (search !== debouncedSearch) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     setLoading(true);
@@ -69,7 +86,13 @@ export function EmailActivityPage() {
 
     async function refresh() {
       const [jobs, status] = await Promise.allSettled([
-        listEmailActivity(page, pageSize, controller.signal),
+        listEmailActivity(
+          page,
+          pageSize,
+          debouncedSearch,
+          statusFilter,
+          controller.signal,
+        ),
         getWorkerStatus(controller.signal),
       ]);
       if (controller.signal.aborted) return;
@@ -109,7 +132,7 @@ export function EmailActivityPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [page, pageSize, revision]);
+  }, [page, pageSize, revision, search, debouncedSearch, statusFilter]);
 
   const selected = activity?.items.find((item) => item.id === selectedId);
 
@@ -165,6 +188,49 @@ export function EmailActivityPage() {
           </div>
         </div>
         <div className="filters">
+          <label className="search-field">
+            <span className="sr-only">Search email jobs by recipient</span>
+            <span aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              placeholder="Search recipients"
+              maxLength={128}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+                setSelectedId(null);
+                setLoading(true);
+                setActivity(null);
+                setError("");
+              }}
+            />
+          </label>
+          <label>
+            <span className="sr-only">Filter by email status</span>
+            <select
+              className="filter-select email-status-select cursor-pointer font-medium"
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setSelectedId(null);
+                setPage(1);
+              }}
+            >
+              <option className="bg-white text-slate-700" value="">
+                All statuses
+              </option>
+              {Object.entries(statusLabels).map(([value, label]) => (
+                <option
+                  className="bg-white text-slate-700"
+                  value={value}
+                  key={value}
+                >
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <PageSizeSelector
             label="Email jobs per page"
             value={pageSize}
@@ -192,7 +258,11 @@ export function EmailActivityPage() {
           (activity.items.length === 0 ? (
             <EmptyState>
               <strong>No email jobs found</strong>
-              <p>Successful payments create confirmation jobs.</p>
+              <p>
+                {debouncedSearch.trim() || statusFilter
+                  ? "Try a different search or status."
+                  : "Successful payments create confirmation jobs."}
+              </p>
             </EmptyState>
           ) : (
             <div className="table-scroll">

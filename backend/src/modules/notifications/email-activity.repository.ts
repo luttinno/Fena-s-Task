@@ -1,9 +1,25 @@
 import { prisma } from "../../db/prisma.js";
+import type {
+  EmailOutboxStatus,
+  Prisma,
+} from "../../generated/prisma/client.js";
 
-export async function listEmailActivity(page: number, pageSize: number) {
+export async function listEmailActivity(
+  page: number,
+  pageSize: number,
+  search?: string,
+  status?: EmailOutboxStatus,
+) {
+  const where: Prisma.EmailOutboxWhereInput = {
+    ...(search
+      ? { recipientEmail: { contains: search, mode: "insensitive" } }
+      : {}),
+    ...(status ? { status } : {}),
+  };
   const [jobs, total, sent, pending, failed] = await prisma.$transaction(
     [
       prisma.emailOutbox.findMany({
+        where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * pageSize,
         take: pageSize,
@@ -18,12 +34,14 @@ export async function listEmailActivity(page: number, pageSize: number) {
           lastError: true,
         },
       }),
-      prisma.emailOutbox.count(),
-      prisma.emailOutbox.count({ where: { status: "sent" } }),
+      prisma.emailOutbox.count({ where }),
+      prisma.emailOutbox.count({ where: { AND: [where, { status: "sent" }] } }),
       prisma.emailOutbox.count({
-        where: { status: { in: ["pending", "processing"] } },
+        where: { AND: [where, { status: { in: ["pending", "processing"] } }] },
       }),
-      prisma.emailOutbox.count({ where: { status: "failed" } }),
+      prisma.emailOutbox.count({
+        where: { AND: [where, { status: "failed" }] },
+      }),
     ],
     { isolationLevel: "RepeatableRead" },
   );

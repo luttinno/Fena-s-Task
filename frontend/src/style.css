@@ -337,6 +337,9 @@ select {
     background: #fff;
     box-shadow: 0 8px 24px rgba(27, 44, 80, 0.14);
   }
+  .email-status-select::picker(select) {
+    position-try-order: normal;
+  }
   .filter-select option {
     padding: 8px 10px;
     border-radius: 6px;
