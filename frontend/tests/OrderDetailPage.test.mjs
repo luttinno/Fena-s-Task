@@ -52,6 +52,8 @@ beforeEach(() => {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   container = document.getElementById("root");
   root = createRoot(container);
 });
@@ -125,4 +127,81 @@ for (const [error, message] of [
 test("refunded replay never shows a success toast", async () => {
   await exercisePayment({ returnedStatus: "refunded" });
   assert.deepEqual(notifications, [{ kind: "error", message: "This payment has already been refunded." }]);
+});
+
+test("refund requires confirmation and supports retry without duplicate submissions", async () => {
+  let order = { ...pendingOrder, status: "paid", paymentStatus: "succeeded" };
+  let posts = 0;
+  let finishRefund;
+  globalThis.fetch = async (_url, options) => {
+    if (options?.method === "POST") {
+      posts += 1;
+      if (posts === 1) return json({ error: { message: "Refund failed." } }, 409);
+      return new Promise((resolve) => {
+        finishRefund = () => {
+          order = { ...order, status: "refunded", paymentStatus: "refunded", refundStatus: "succeeded" };
+          resolve(json({ data: {} }));
+        };
+      });
+    }
+    return json({ data: order });
+  };
+  const click = async (label) => {
+    const button = [...container.querySelectorAll("button")]
+      .find((item) => item.textContent.trim() === label);
+    assert.ok(button, `Missing button ${label}`);
+    await act(async () => button.click());
+  };
+  await act(async () => root.render(React.createElement(OrderDetailPage, { id: "order-1", onBack() {} })));
+  await click("Request full refund");
+  assert.equal(posts, 0);
+  assert.match(container.querySelector("dialog").textContent, /Confirm refund/);
+  await click("Cancel");
+  assert.equal(posts, 0);
+  await click("Request full refund");
+  await click("Confirm refund");
+  assert.equal(posts, 1);
+  assert.match(container.querySelector("dialog").textContent, /Refund failed/);
+  assert.deepEqual(notifications, []);
+  const confirm = [...container.querySelectorAll("dialog button")]
+    .find((item) => item.textContent.trim() === "Confirm refund");
+  await act(async () => { confirm.click(); confirm.click(); });
+  assert.equal(posts, 2);
+  const dialog = container.querySelector("dialog");
+  assert.equal(dialog.getAttribute("aria-busy"), "true");
+  await act(async () => dialog.dispatchEvent(new dom.window.Event("cancel", { cancelable: true })));
+  assert.ok(container.querySelector("dialog"));
+  await act(async () => finishRefund());
+  assert.equal(container.querySelector("dialog"), null);
+  assert.match(container.textContent, /already been refunded/);
+  assert.deepEqual(notifications, [{
+    kind: "success",
+    message: "Full refund completed successfully (simulation).",
+  }]);
+});
+
+test("a refund confirmation cannot carry over to a different order", async () => {
+  let posts = 0;
+  let resolveNextOrder;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === "POST") {
+      posts += 1;
+      return json({ data: {} });
+    }
+    if (url.includes("order-2")) {
+      return new Promise((resolve) => { resolveNextOrder = resolve; });
+    }
+    return json({ data: { ...pendingOrder, status: "paid", paymentStatus: "succeeded" } });
+  };
+  await act(async () => root.render(React.createElement(OrderDetailPage, { id: "order-1", onBack() {} })));
+  await act(async () => [...container.querySelectorAll("button")]
+    .find((button) => button.textContent.trim() === "Request full refund").click());
+  assert.ok(container.querySelector("dialog"));
+  await act(async () => root.render(React.createElement(OrderDetailPage, { id: "order-2", onBack() {} })));
+  assert.equal(container.querySelector("dialog"), null);
+  assert.equal(posts, 0);
+  await act(async () => resolveNextOrder(json({
+    data: { ...pendingOrder, id: "order-2", status: "paid", paymentStatus: "succeeded" },
+  })));
+  assert.equal(container.querySelector("dialog"), null);
 });

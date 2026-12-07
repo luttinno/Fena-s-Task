@@ -178,7 +178,9 @@ for an existing customer, and displays the server-calculated summary before a
 simulated payment. The list shows the order status and customer email; payment
 status remains visible in order details, which refresh while payment is pending.
 A paid order can be fully refunded after confirmation. A failed payment is terminal.
-Creating an order reserves stock and starts its ten-minute payment window.
+Before creating an order, confirm the selected products, quantities and customer.
+Creation reserves stock and starts its ten-minute payment window; the
+server-calculated totals are available for review after creation.
 
 The dashboard uses `GET /api/products` and `GET /api/orders` with `page` and
 `pageSize` (maximum 100). Both return `data.items`, `data.page`, and

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
+import { ConfirmationModal } from "../../components/ui/ConfirmationModal";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -25,9 +26,19 @@ export function OrderDetailPage({
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refundOrderId, setRefundOrderId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const busyRef = useRef(false);
   const keys = useRef<Partial<Record<PaymentOutcome, string>>>({});
+  const isRefundOpen =
+    refundOrderId === id &&
+    order?.id === id &&
+    order?.status === "paid" &&
+    order.paymentStatus === "succeeded";
+
+  useEffect(() => {
+    setRefundOrderId(null);
+  }, [id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,13 +67,6 @@ export function OrderDetailPage({
 
   async function act(action: OrderAction) {
     if (busyRef.current) return;
-    if (
-      action === "refund" &&
-      !window.confirm("Request a simulated full refund for this order?")
-    ) {
-      return;
-    }
-
     busyRef.current = true;
     setBusy(true);
     setActionError("");
@@ -70,6 +74,7 @@ export function OrderDetailPage({
     try {
       if (action === "refund") {
         await requestRefund(id);
+        setRefundOrderId(null);
         const message = "Full refund completed successfully (simulation).";
         setNotice(message);
         notifySuccess(message);
@@ -121,7 +126,7 @@ export function OrderDetailPage({
         {order && <StatusBadge status={order.status} />}
       </div>
       {notice && <Alert message={notice} kind="success" />}
-      {actionError && <Alert message={actionError} />}
+      {actionError && !isRefundOpen && <Alert message={actionError} />}
       {error && (
         <div className="notice-space">
           <Alert message={error} />
@@ -266,7 +271,10 @@ export function OrderDetailPage({
                     wide
                     loading={busy}
                     disabled={loading || !!error}
-                    onClick={() => void act("refund")}
+                    onClick={() => {
+                      setActionError("");
+                      setRefundOrderId(id);
+                    }}
                   >
                     {busy ? "Processing…" : "Request full refund"}
                   </Button>
@@ -279,6 +287,21 @@ export function OrderDetailPage({
                         : "Payment is not available for this order."}
                   </p>
                 )}
+                <ConfirmationModal
+                  isOpen={isRefundOpen}
+                  title="Confirm refund"
+                  message="Are you sure you want to issue a full refund for this order? This action cannot be undone."
+                  cancelLabel="Cancel"
+                  confirmLabel="Confirm"
+                  variant="destructive"
+                  loading={busy}
+                  onCancel={() => {
+                    if (!busyRef.current) setRefundOrderId(null);
+                  }}
+                  onConfirm={() => void act("refund")}
+                >
+                  {actionError && <Alert message={actionError} />}
+                </ConfirmationModal>
               </div>
             </section>
             <section className="panel">

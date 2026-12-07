@@ -58,6 +58,8 @@ beforeEach(async () => {
   globalThis.document = dom.window.document;
   globalThis.FormData = dom.window.FormData;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   container = document.getElementById("root");
   const { createRoot } = await import("react-dom/client");
   root = createRoot(container);
@@ -114,6 +116,7 @@ test("paginates products and preserves selection and order creation across pages
       }),
     ),
   );
+  await changeSize(10);
   assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10 });
   assert.deepEqual(
     [
@@ -182,6 +185,16 @@ test("paginates products and preserves selection and order creation across pages
         new dom.window.Event("submit", { bubbles: true, cancelable: true }),
       ),
   );
+  assert.equal(orderPayload, undefined);
+  assert.match(container.querySelector("dialog").textContent, /Create this order\?/);
+  await click("Go back");
+  assert.equal(orderPayload, undefined);
+  await act(async () =>
+    container.querySelector(".builder-form").dispatchEvent(
+      new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+    ),
+  );
+  await click("Confirm order");
   assert.deepEqual(orderPayload, {
     customerEmail: "demo@example.test",
     items: [
@@ -190,6 +203,61 @@ test("paginates products and preserves selection and order creation across pages
     ],
   });
   assert.equal(createdId, "created-order");
+});
+
+test("order confirmation submits the reviewed snapshot once and allows retry", async () => {
+  let requests = 0;
+  let payload;
+  let resolveOrder;
+  let createdId;
+  globalThis.fetch = async (_url, options) => {
+    if (options?.method === "POST") {
+      requests += 1;
+      payload = JSON.parse(options.body);
+      if (requests === 1) {
+        return new Response(JSON.stringify({ error: { message: "Order failed." } }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Promise((resolve) => { resolveOrder = resolve; });
+    }
+    return response(productPage(1, 5, 5));
+  };
+  await act(async () => root.render(React.createElement(ProductsPage, {
+    onBack() {},
+    onOrderCreated(id) { createdId = id; },
+  })));
+  await act(async () => [...container.querySelectorAll("button")]
+    .find((button) => button.textContent.trim() === "+ Add").click());
+  const setInput = async (input, value) => act(async () => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  await setInput(container.querySelector('input[type="email"]'), "demo@example.test");
+  await setInput(container.querySelector('input[type="number"]'), "3");
+  const form = container.querySelector(".builder-form");
+  await act(async () => form.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })));
+  assert.equal(requests, 0);
+  const dialog = container.querySelector("dialog");
+  assert.match(dialog.textContent, /Product 0 × 3/);
+  assert.match(dialog.textContent, /demo@example.test/);
+  await setInput(container.querySelector('input[type="number"]'), "4");
+  const confirm = [...dialog.querySelectorAll("button")]
+    .find((button) => button.textContent.trim() === "Confirm order");
+  await act(async () => confirm.click());
+  assert.equal(requests, 1);
+  assert.match(dialog.textContent, /Order failed/);
+  assert.deepEqual(payload, {
+    customerEmail: "demo@example.test",
+    items: [{ productId: "product-0", quantity: 3 }],
+  });
+  await act(async () => { confirm.click(); confirm.click(); });
+  assert.equal(requests, 2);
+  assert.equal(dialog.getAttribute("aria-busy"), "true");
+  await act(async () => resolveOrder(response({ id: "created-order" })));
+  assert.equal(createdId, "created-order");
+  assert.equal(container.querySelector("dialog"), null);
 });
 
 test("handles empty catalogue, errors and retry", async () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
+import { ConfirmationModal } from "../../components/ui/ConfirmationModal";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { Pagination, PageSizeSelector } from "../../components/ui/Pagination";
@@ -12,6 +13,7 @@ import { formatMoney, getErrorMessage } from "../../utils/format";
 import { notifySuccess } from "../../services/notifications";
 
 type Selection = Record<string, { product: Product; quantity: string }>;
+type OrderInput = Parameters<typeof createOrder>[0];
 
 export function ProductsPage({
   onBack,
@@ -31,6 +33,10 @@ export function ProductsPage({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [pendingOrder, setPendingOrder] = useState<{
+    input: OrderInput;
+    lines: Array<{ id: string; name: string; quantity: number }>;
+  } | null>(null);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
   const submitting = useRef(false);
@@ -78,7 +84,7 @@ export function ProductsPage({
     });
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
     if (!selected.length) {
@@ -97,18 +103,30 @@ export function ProductsPage({
       return;
     }
 
+    setError("");
+    const lines = selected.map(({ product, quantity }) => ({
+      id: product.id,
+      name: product.name,
+      quantity: Number(quantity),
+    }));
+    setPendingOrder({
+      input: {
+        customerEmail: email.trim().toLowerCase(),
+        items: lines.map(({ id, quantity }) => ({ productId: id, quantity })),
+        ...(coupon.trim() ? { couponCode: coupon.trim() } : {}),
+      },
+      lines,
+    });
+  }
+
+  async function confirmOrder() {
+    if (submitting.current || !pendingOrder) return;
     submitting.current = true;
     setBusy(true);
     setError("");
     try {
-      const order = await createOrder({
-        customerEmail: email.trim().toLowerCase(),
-        items: selected.map(({ product, quantity }) => ({
-          productId: product.id,
-          quantity: Number(quantity),
-        })),
-        ...(coupon.trim() ? { couponCode: coupon.trim() } : {}),
-      });
+      const order = await createOrder(pendingOrder.input);
+      setPendingOrder(null);
       notifySuccess("Order created. Review the server-calculated total.");
       onOrderCreated(order.id);
     } catch (cause) {
@@ -366,7 +384,7 @@ export function ProductsPage({
                 </div>
               ))
             )}
-            {error && <Alert message={error} />}
+            {error && !pendingOrder && <Alert message={error} />}
             <Button type="submit" variant="primary" wide loading={busy}>
               {busy ? "Creating order…" : "Create and review order"}
             </Button>
@@ -377,6 +395,35 @@ export function ProductsPage({
           </div>
         </form>
       </div>
+      <ConfirmationModal
+        isOpen={pendingOrder !== null}
+        title="Create this order?"
+        message="Please confirm that you want to create this order with the products and quantities selected. The server-calculated totals will be available for review after creation."
+        cancelLabel="Cancel"
+        confirmLabel="Confirm"
+        loading={busy}
+        onCancel={() => {
+          if (!submitting.current) setPendingOrder(null);
+        }}
+        onConfirm={() => void confirmOrder()}
+      >
+        {pendingOrder && (
+          <div className="confirmation-modal__summary">
+            <p>Customer: {pendingOrder.input.customerEmail}</p>
+            {pendingOrder.input.couponCode && (
+              <p>Coupon: {pendingOrder.input.couponCode}</p>
+            )}
+            <ul>
+              {pendingOrder.lines.map((line) => (
+                <li key={line.id}>
+                  {line.name} × {line.quantity}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {error && <Alert message={error} />}
+      </ConfirmationModal>
     </>
   );
 }
