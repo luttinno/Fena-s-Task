@@ -1,4 +1,5 @@
 import { prisma } from "../../db/prisma.js";
+import { productImageUrl } from "../products/product-image.js";
 import type {
   OrderStatus,
   PaymentStatus,
@@ -26,6 +27,7 @@ export async function listProducts(page: number, pageSize: number) {
           category: true,
           inStock: true,
           allowSellingWhenOutOfStock: true,
+          imageFilename: true,
           priceListGbpMinor: true,
           priceListEurMinor: true,
         },
@@ -42,6 +44,7 @@ export async function listProducts(page: number, pageSize: number) {
       category: product.category,
       inStock: product.inStock,
       allowSellingWhenOutOfStock: product.allowSellingWhenOutOfStock,
+      imageUrl: productImageUrl(product.id, product.imageFilename),
       priceList: {
         gbpMinor: product.priceListGbpMinor,
         eurMinor: product.priceListEurMinor,
@@ -52,6 +55,13 @@ export async function listProducts(page: number, pageSize: number) {
     total,
     hasMore: page * pageSize < total,
   };
+}
+
+export function findProductImage(id: string) {
+  return prisma.product.findUnique({
+    where: { id },
+    select: { imageFilename: true },
+  });
 }
 
 export async function listOrders(

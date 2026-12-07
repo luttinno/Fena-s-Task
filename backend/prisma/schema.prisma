@@ -70,6 +70,7 @@ model Product {
   inStock                   Int              @default(0)
   allowSellingWhenOutOfStock Boolean          @default(false)
   category                  ProductCategory?
+  imageFilename             String?
   priceListGbpMinor         Int?
   priceListEurMinor         Int?
   orderItems                OrderItem[]

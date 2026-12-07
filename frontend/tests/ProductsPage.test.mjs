@@ -31,6 +31,7 @@ function product(index) {
     category: "electronics",
     inStock: index === 1 ? 0 : 5,
     allowSellingWhenOutOfStock: false,
+    imageUrl: null,
     priceList: { gbpMinor: 100, eurMinor: 120 },
   };
 }
@@ -213,6 +214,88 @@ test("handles empty catalogue, errors and retry", async () => {
     [...container.querySelectorAll(".pagination button")].every(
       (button) => button.disabled,
     ),
+  );
+});
+
+test("shows backend-provided images and falls back when absent or broken", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const fixtures = [
+    ["product-a", "Product A", "/api/products/product-a/image"],
+    ["product-b", "Product B", null],
+  ];
+  const items = fixtures.map(([id, name, imageUrl], index) => ({
+    ...product(index),
+    id,
+    name,
+    imageUrl,
+  }));
+  globalThis.fetch = async () =>
+    response({
+      page: 1,
+      pageSize: 10,
+      total: items.length,
+      hasMore: false,
+      items,
+    });
+  await act(async () =>
+    root.render(
+      React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
+    ),
+  );
+  const rows = [...container.querySelectorAll(".product-row")];
+  for (const [index, [, , expected]] of fixtures.entries()) {
+    const image = rows[index].querySelector(".product-icon img");
+    assert.equal(image?.getAttribute("src") ?? null, expected);
+    if (expected) {
+      assert.equal(image.getAttribute("loading"), "lazy");
+      assert.equal(image.getAttribute("alt"), "");
+    } else {
+      assert.ok(rows[index].querySelector(".product-icon span").textContent);
+    }
+  }
+  const image = rows[0].querySelector(".product-icon img");
+  await act(async () => image.dispatchEvent(new dom.window.Event("error")));
+  assert.equal(image.hidden, true);
+  assert.ok(rows[0].querySelector(".product-icon span").textContent);
+  assert.equal(warn.mock.calls.length, 1);
+});
+
+test("displays all fourteen API-provided product images across pages", async () => {
+  const requests = [];
+  globalThis.fetch = async (url) => {
+    const params = new URL(url, "http://localhost").searchParams;
+    const page = Number(params.get("page"));
+    const pageSize = Number(params.get("pageSize"));
+    requests.push({ page, pageSize });
+    const result = productPage(page, pageSize, 14);
+    result.items = result.items.map((item) => ({
+      ...item,
+      imageUrl: `/api/products/${item.id}/image`,
+    }));
+    return response(result);
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
+    ),
+  );
+  const imageUrls = () =>
+    [...container.querySelectorAll(".product-icon img")].map((image) =>
+      image.getAttribute("src"),
+    );
+  assert.deepEqual(
+    imageUrls(),
+    Array.from({ length: 10 }, (_, index) => `/api/products/product-${index}/image`),
+  );
+  await act(async () =>
+    [...container.querySelectorAll(".pagination button")]
+      .find((button) => button.textContent.trim() === "2")
+      .click(),
+  );
+  assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10 });
+  assert.deepEqual(
+    imageUrls(),
+    Array.from({ length: 4 }, (_, index) => `/api/products/product-${index + 10}/image`),
   );
 });
 

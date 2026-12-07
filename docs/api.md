@@ -9,6 +9,7 @@ instructions.
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/products` | Paginated catalog; `page` defaults to 1 and `pageSize` to 20 (maximum 100). |
+| `GET /api/products/:productId/image` | Serve the product's image, or return 404 if unavailable. |
 | `POST /api/orders` | Create an order using an existing customer's email, product IDs, positive integer quantities, and optional coupon code. Returns `201`. |
 | `GET /api/orders` | Paginated orders; supports `page`, `pageSize`, `search`, and `status` filters. |
 | `GET /api/orders/:orderId` | Order snapshot, payment deadline, and payment/refund statuses. |
@@ -30,6 +31,11 @@ instructions.
 - Product lists also return `data.pageSize` and `data.total`. Products are
   ordered by name and ID, and rows and total come from the same database
   snapshot. Product pages are limited to 10,000 and page sizes to 100.
+- Each product has an `imageUrl`: a same-origin `/api/products/:productId/image`
+  path, or `null` when no valid filename is configured. The image endpoint
+  serves JPEG, PNG, or WebP files from the backend's product assets with a
+  one-hour public cache, detecting the content type from file contents.
+  Missing files and invalid references return 404.
 - Order lists also return `data.pageSize` and `data.total`, the total matching
   the same search and status filters. Order pages are limited to 10,000 and
   page sizes to 100. Rows and count are read from the same database snapshot.

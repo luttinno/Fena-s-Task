@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { once } from "node:events";
 import type { Server } from "node:http";
 import { after, before, test } from "node:test";
@@ -284,6 +285,85 @@ test("creates an order with integer totals and product snapshots", async () => {
     where: { id: productIds.stocked },
   });
   assert.equal(product.inStock, 18);
+});
+
+test("serves only valid product image references with safe caching", async () => {
+  const productId = productIds.stocked;
+  const imagePath = `/api/products/${encodeURIComponent(productId)}/image`;
+  try {
+    await prisma.product.update({
+      where: { id: productId },
+      data: { imageFilename: "chair.jpg" },
+    });
+    const listResponse = await fetch(`${baseUrl}/api/products?pageSize=100`);
+    const list = (await listResponse.json()) as {
+      data: { items: Array<{ id: string; imageUrl: string | null }> };
+    };
+    assert.equal(
+      list.data.items.find((item) => item.id === productId)?.imageUrl,
+      imagePath,
+    );
+    assert.equal(
+      list.data.items.find((item) => item.id === productIds.limited)?.imageUrl,
+      null,
+    );
+
+    const imageResponse = await fetch(`${baseUrl}${imagePath}`);
+    assert.equal(imageResponse.status, 200);
+    assert.match(
+      imageResponse.headers.get("content-type") ?? "",
+      /^image\/png/,
+    );
+    assert.match(
+      imageResponse.headers.get("cache-control") ?? "",
+      /max-age=3600/,
+    );
+    const expected = await readFile(
+      new URL("../../../assets/products/chair.jpg", import.meta.url),
+    );
+    assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()), expected);
+
+    for (const filename of [
+      "missing.jpg",
+      "../chair.jpg",
+      "C:\\chair.jpg",
+      "chair.jpg/../chair.jpg",
+      "chair.svg",
+    ]) {
+      await prisma.product.update({
+        where: { id: productId },
+        data: { imageFilename: filename },
+      });
+      const missing = await fetch(`${baseUrl}${imagePath}`);
+      assert.equal(missing.status, 404, filename);
+      assert.equal(
+        (await missing.json()).error.code,
+        "PRODUCT_IMAGE_NOT_FOUND",
+      );
+      if (filename !== "missing.jpg") {
+        const invalidList = await fetch(`${baseUrl}/api/products?pageSize=100`);
+        const invalidBody = (await invalidList.json()) as {
+          data: { items: Array<{ id: string; imageUrl: string | null }> };
+        };
+        assert.equal(
+          invalidBody.data.items.find((item) => item.id === productId)
+            ?.imageUrl,
+          null,
+        );
+      }
+    }
+    const unknown = await fetch(`${baseUrl}/api/products/does-not-exist/image`);
+    assert.equal(unknown.status, 404);
+    const traversal = await fetch(
+      `${baseUrl}/api/products/${encodeURIComponent("../../chair.jpg")}/image`,
+    );
+    assert.equal(traversal.status, 404);
+  } finally {
+    await prisma.product.update({
+      where: { id: productId },
+      data: { imageFilename: null },
+    });
+  }
 });
 
 test("reads products and an order with server-side search, filtering, and pagination", async () => {

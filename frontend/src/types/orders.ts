@@ -14,6 +14,7 @@ export type Product = {
   category: "furniture" | "electronics" | null;
   inStock: number;
   allowSellingWhenOutOfStock: boolean;
+  imageUrl: string | null;
   priceList: { gbpMinor: number | null; eurMinor: number | null };
 };
 

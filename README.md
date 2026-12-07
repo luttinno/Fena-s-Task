@@ -61,6 +61,11 @@ products. It is safe to rerun: existing fixture records and their stock are not
 overwritten. Use `db:migrate:dev` to create future development migrations;
 `db:status` checks the migration state.
 
+The seed creates 14 demo products on an empty database. Existing fixture
+records are not updated on reseeding. For an existing demo database, review
+[the manual catalogue refresh](./docs/catalogue-refresh.md), including its
+order-reference checks, before making any changes.
+
 ## Run locally
 
 After database setup, open **three separate terminals**, each in the project
@@ -188,6 +193,9 @@ The Products, Orders and Email Activity lists use server-side pagination,
 default to 10 items per page, and offer 5, 10, or 20 per page. Use the
 numbered controls or **Go to page** to navigate directly. See
 [the API reference](./docs/api.md) for limits and response details.
+Product image files live in `backend/assets/products`; the backend serves
+them through same-origin `/api/products/:productId/image` URLs. A missing
+image uses the existing category icon.
 
 Run the backend integration tests against the configured database with:
 
@@ -200,6 +208,12 @@ database. Tests create and remove temporary fixtures and exercise the shared
 worker heartbeat; stop any workers and start with no heartbeat in that database.
 If the test process is interrupted, check for leftover fixtures before running
 the suite again.
+
+The catalogue seed integration test also needs a separate, empty, migrated
+local database named `catalogue_fixture_test`. Set
+`CATALOGUE_TEST_DATABASE_URL` to that database to enable it; otherwise it is
+skipped. It runs the seed twice and removes only its own fixtures. Never point
+it at a shared or real database.
 
 Run the frontend Email Activity and payment feedback tests with:
 

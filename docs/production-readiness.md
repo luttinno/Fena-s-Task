@@ -5,6 +5,11 @@ are simulations.
 
 ## Render API and worker
 
+Product image files in `backend/assets/products` must be included in the
+deployed repository. The compiled API resolves that directory relative to
+its module location; it does not depend on the process working directory.
+The Vercel `/api` rewrite forwards product-image requests to the same API.
+
 Create separate Node web service and background worker from this repository,
 both with the repository root as the root directory. Select Node 22.12 or
 newer (for example, set `NODE_VERSION` to `22.22.0`) on both services. Set

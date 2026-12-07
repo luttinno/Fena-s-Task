@@ -8,6 +8,7 @@ flowchart LR
   Proxy --> API[Express + TypeScript API]
   API --> Domain[Orders, payments, refunds, catalog modules]
   Domain --> Prisma[Prisma Client + PostgreSQL adapter]
+  API --> Images[Backend product image files]
   Prisma --> DB[(Neon PostgreSQL)]
   Worker[Separate TypeScript worker] --> Expiry[Order expiration processor]
   Worker --> Outbox[Email outbox processor]
@@ -83,6 +84,9 @@ verified webhook handling before real payment outcomes could be trusted.
 ### Browse and create an order
 
 1. The frontend loads product pages from `GET /api/products`.
+   Product image URLs point to the same-origin API; the API looks up a
+   filename in PostgreSQL and serves the matching backend asset. Missing
+   images fall back to a category icon.
 2. The customer submits an existing customer's email, product IDs, quantities,
    and optionally a coupon code.
 3. The backend normalizes and looks up the customer, reloads product and coupon

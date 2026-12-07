@@ -169,11 +169,30 @@ export function ProductsPage({
                   return (
                     <div className="product-row" key={product.id}>
                       <div className="product-icon" aria-hidden="true">
-                        {product.category === "electronics"
-                          ? "◈"
-                          : product.category === "furniture"
-                            ? "▧"
-                            : "◇"}
+                        <span>
+                          {product.category === "electronics"
+                            ? "◈"
+                            : product.category === "furniture"
+                              ? "▧"
+                              : "◇"}
+                        </span>
+                        {product.imageUrl && (
+                          <img
+                            key={product.imageUrl}
+                            src={product.imageUrl}
+                            alt=""
+                            width={46}
+                            height={46}
+                            loading="lazy"
+                            decoding="async"
+                            onError={(event) => {
+                              event.currentTarget.hidden = true;
+                              console.warn(
+                                "A product image could not be loaded.",
+                              );
+                            }}
+                          />
+                        )}
                       </div>
                       <div className="product-info">
                         <h3>{product.name}</h3>

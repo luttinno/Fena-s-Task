@@ -604,6 +604,20 @@ tr:last-child td {
   color: #7185e8;
   font-size: 23px;
 }
+.product-icon > span,
+.product-icon > img {
+  grid-area: 1 / 1;
+}
+.product-icon > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 8px;
+}
+.product-icon > img[hidden] {
+  display: none;
+}
 .product-info {
   flex: 1;
   min-width: 0;
