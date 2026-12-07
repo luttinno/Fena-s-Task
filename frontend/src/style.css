@@ -60,8 +60,6 @@ select:focus-visible {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 8px;
   color: #1d273b;
   font-size: 22px;
   font-weight: 750;

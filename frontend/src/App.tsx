@@ -43,14 +43,14 @@ export default function App() {
       <AppNotifications />
       <div className="app-shell">
         <aside className="sidebar">
-          <div className="brand">
+          <a href="/" className="brand no-underline w-33.25">
             <img
               className="w-16 h-16"
               src="https://media.licdn.com/dms/image/v2/C4D0BAQHJ44rYXLwPcQ/company-logo_200_200/company-logo_200_200/0/1630580775775/faizpay_logo?e=2147483647&v=beta&t=4G55XLQE1pbj2xxxVJhAPz79_GC2nOJXWcXh0Usbncc"
               alt="logo"
             />
             <div>FaizPay</div>
-          </div>
+          </a>
           <div className="workspace-label">WORKSPACE</div>
           <nav aria-label="Main navigation">
             <button
