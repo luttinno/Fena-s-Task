@@ -27,6 +27,9 @@ instructions.
 - Paginated list responses contain `data.items`, `data.page`, and
   `data.hasMore`. Order statuses accepted by the list filter are
   `pending_payment`, `paid`, `payment_failed`, `expired`, and `refunded`.
+- Product lists also return `data.pageSize` and `data.total`. Products are
+  ordered by name and ID, and rows and total come from the same database
+  snapshot. Product pages are limited to 10,000 and page sizes to 100.
 - Order lists also return `data.pageSize` and `data.total`, the total matching
   the same search and status filters. Order pages are limited to 10,000 and
   page sizes to 100. Rows and count are read from the same database snapshot.

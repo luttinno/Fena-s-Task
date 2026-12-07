@@ -4,10 +4,10 @@ import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { LoadingState } from "../../components/ui/LoadingState";
-import { Pagination } from "../../components/ui/Pagination";
+import { Pagination, PageSizeSelector } from "../../components/ui/Pagination";
 import { listProducts } from "./products.api";
 import { createOrder } from "../orders/orders.api";
-import type { Page, Product } from "../../types/orders";
+import type { PageWithTotal, Product } from "../../types/orders";
 import { formatMoney, getErrorMessage } from "../../utils/format";
 import { notifySuccess } from "../../services/notifications";
 
@@ -21,7 +21,8 @@ export function ProductsPage({
   onOrderCreated: (orderId: string) => void;
 }) {
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<Page<Product> | null>(null);
+  const [pageSize, setPageSize] = useState(10);
+  const [result, setResult] = useState<PageWithTotal<Product> | null>(null);
   const [selection, setSelection] = useState<Selection>({});
   const [email, setEmail] = useState("");
   const [coupon, setCoupon] = useState("");
@@ -37,8 +38,16 @@ export function ProductsPage({
     setLoading(true);
     setLoadError("");
     setResult(null);
-    listProducts(page, controller.signal)
-      .then(setResult)
+    listProducts(page, pageSize, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize));
+        if (page > lastPage) {
+          setPage(lastPage);
+        } else {
+          setResult(data);
+        }
+      })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
           setLoadError(getErrorMessage(cause));
@@ -48,7 +57,7 @@ export function ProductsPage({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [page, retry]);
+  }, [page, pageSize, retry]);
 
   const selected = Object.values(selection);
 
@@ -123,6 +132,14 @@ export function ProductsPage({
                 Prices shown exclude VAT. Availability is checked at creation.
               </p>
             </div>
+            <PageSizeSelector
+              label="Products per page"
+              value={pageSize}
+              onChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
           </div>
           {loading && (
             <EmptyState>
@@ -210,6 +227,9 @@ export function ProductsPage({
             <Pagination
               page={page}
               hasMore={result.hasMore}
+              totalPages={Math.ceil(result.total / result.pageSize)}
+              pageLimit={10_000}
+              range={{ pageSize: result.pageSize, totalItems: result.total }}
               onChange={setPage}
             />
           )}

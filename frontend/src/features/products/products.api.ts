@@ -1,9 +1,14 @@
 import { apiRequest } from "../../services/api/apiClient";
-import type { Page, Product } from "../../types/orders";
+import type { PageWithTotal, Product } from "../../types/orders";
 
 export function listProducts(
   page: number,
+  pageSize: number,
   signal?: AbortSignal,
-): Promise<Page<Product>> {
-  return apiRequest(`/products?page=${page}&pageSize=12`, { signal });
+): Promise<PageWithTotal<Product>> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  return apiRequest(`/products?${params}`, { signal });
 }

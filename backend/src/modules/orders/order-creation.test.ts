@@ -366,6 +366,78 @@ test("reads products and an order with server-side search, filtering, and pagina
   );
 });
 
+test("product pagination reports totals and stable pages without loading the catalogue", async () => {
+  const ids = Array.from(
+    { length: 96 },
+    (_, index) =>
+      `pagination-product-${suffix}-${String(index).padStart(3, "0")}`,
+  );
+  await prisma.product.createMany({
+    data: ids.map((id) => ({
+      id,
+      name: "A Pagination Test Product",
+      shortDescription: "Fictional pagination fixture.",
+      inStock: 1,
+      allowSellingWhenOutOfStock: false,
+      category: null,
+      priceListGbpMinor: 100,
+      priceListEurMinor: 120,
+    })),
+  });
+  try {
+    type ProductPage = {
+      data: {
+        items: Array<{ id: string; name: string }>;
+        page: number;
+        pageSize: number;
+        total: number;
+        hasMore: boolean;
+      };
+    };
+    async function read(query: string): Promise<ProductPage["data"]> {
+      const response = await fetch(`${baseUrl}/api/products${query}`);
+      assert.equal(response.status, 200);
+      return ((await response.json()) as ProductPage).data;
+    }
+
+    const defaultPage = await read("");
+    assert.equal(defaultPage.page, 1);
+    assert.equal(defaultPage.pageSize, 20);
+    assert.equal(defaultPage.total, 103);
+    for (const size of [5, 10, 20]) {
+      const first = await read(`?page=1&pageSize=${size}`);
+      assert.equal(first.pageSize, size);
+      assert.equal(first.total, 103);
+      assert.equal(first.hasMore, true);
+      assert.deepEqual(
+        first.items.map((item) => item.id),
+        ids.slice(0, size),
+      );
+    }
+    const distant = await read("?page=10&pageSize=10");
+    assert.equal(distant.page, 10);
+    assert.equal(distant.items.length, 10);
+    assert.deepEqual(
+      distant.items.slice(0, 6).map((item) => item.id),
+      ids.slice(90),
+    );
+    const last = await read("?page=11&pageSize=10");
+    assert.equal(last.items.length, 3);
+    assert.equal(last.hasMore, false);
+    const beyond = await read("?page=12&pageSize=10");
+    assert.deepEqual(beyond.items, []);
+    assert.equal(beyond.total, 103);
+    assert.equal(beyond.hasMore, false);
+    assert.equal((await fetch(`${baseUrl}/api/products?page=0`)).status, 400);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/products?page=10001`)).status,
+      400,
+    );
+  } finally {
+    await prisma.product.deleteMany({ where: { id: { in: ids } } });
+  }
+});
+
 test("uses the existing IE customer's EUR currency and product price", async () => {
   const result = await postOrder({
     customerEmail: ieCustomerEmail,

@@ -1,0 +1,267 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { JSDOM } from "jsdom";
+import React, { act } from "react";
+
+mock.module("react-loader-spinner", {
+  namedExports: { Audio: () => React.createElement("span") },
+});
+mock.module("react-toastify", {
+  namedExports: { toast: { success() {}, error() {} } },
+});
+const { ProductsPage } =
+  await import("../src/features/products/ProductsPage.tsx");
+
+const originalFetch = globalThis.fetch;
+const originalFormData = globalThis.FormData;
+let dom;
+let root;
+let container;
+
+const response = (data) =>
+  new Response(JSON.stringify({ data }), {
+    headers: { "content-type": "application/json" },
+  });
+
+function product(index) {
+  return {
+    id: `product-${index}`,
+    name: `Product ${index}`,
+    shortDescription: "Fictional product",
+    category: "electronics",
+    inStock: index === 1 ? 0 : 5,
+    allowSellingWhenOutOfStock: false,
+    priceList: { gbpMinor: 100, eurMinor: 120 },
+  };
+}
+
+function productPage(page, pageSize, total) {
+  const start = (page - 1) * pageSize;
+  return {
+    page,
+    pageSize,
+    total,
+    hasMore: page * pageSize < total,
+    items: Array.from(
+      { length: Math.min(pageSize, Math.max(0, total - start)) },
+      (_, index) => product(start + index),
+    ),
+  };
+}
+
+beforeEach(async () => {
+  dom = new JSDOM("<!doctype html><div id='root'></div>", {
+    url: "http://localhost",
+  });
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.FormData = dom.window.FormData;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.getElementById("root");
+  const { createRoot } = await import("react-dom/client");
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  dom.window.close();
+  globalThis.fetch = originalFetch;
+  globalThis.FormData = originalFormData;
+  delete globalThis.window;
+  delete globalThis.document;
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+test("paginates products and preserves selection and order creation across pages", async () => {
+  const requests = [];
+  let orderPayload;
+  let createdId;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === "POST") {
+      orderPayload = JSON.parse(options.body);
+      return response({ id: "created-order" });
+    }
+    const params = new URL(url, "http://localhost").searchParams;
+    const page = Number(params.get("page"));
+    const pageSize = Number(params.get("pageSize"));
+    requests.push({ page, pageSize });
+    return response(productPage(page, pageSize, 247));
+  };
+  const button = (text) =>
+    [...container.querySelectorAll("button")].find(
+      (item) => item.textContent.trim() === text,
+    );
+  const click = async (text) => {
+    const element = button(text);
+    assert.ok(element, `Missing button ${text}`);
+    await act(async () => element.click());
+  };
+  const changeSize = async (value) => {
+    const select = container.querySelector('[aria-label="Products per page"]');
+    await act(async () => {
+      select.value = String(value);
+      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(ProductsPage, {
+        onBack() {},
+        onOrderCreated(id) {
+          createdId = id;
+        },
+      }),
+    ),
+  );
+  assert.deepEqual(requests.at(-1), { page: 1, pageSize: 10 });
+  assert.deepEqual(
+    [
+      ...container.querySelector('[aria-label="Products per page"]').options,
+    ].map((option) => option.value),
+    ["5", "10", "20"],
+  );
+  assert.match(container.textContent, /Showing 1–10 of 247/);
+  assert.equal(button("Previous").disabled, true);
+  assert.equal(button("Unavailable").disabled, true);
+  await click("+ Add");
+  await click("2");
+  assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10 });
+  await click("+ Add");
+  assert.match(
+    container.querySelector(".builder-form").textContent,
+    /Product 0/,
+  );
+  assert.match(
+    container.querySelector(".builder-form").textContent,
+    /Product 10/,
+  );
+  await click("Previous");
+  await click("Next");
+  assert.deepEqual(requests.at(-1), { page: 2, pageSize: 10 });
+  await act(async () => {
+    const input = container.querySelector(
+      '.pagination-jump input[name="page"]',
+    );
+    input.value = "10";
+    input.form.dispatchEvent(
+      new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  });
+  assert.deepEqual(requests.at(-1), { page: 10, pageSize: 10 });
+  assert.equal(
+    container.querySelector('[aria-current="page"]').textContent,
+    "10",
+  );
+  assert.match(
+    container.querySelector('[aria-label="Pagination"]').textContent,
+    /…/,
+  );
+  await click("25");
+  assert.equal(container.querySelectorAll(".product-row").length, 7);
+  assert.match(container.textContent, /Showing 241–247 of 247/);
+  assert.equal(button("Next").disabled, true);
+  for (const size of [5, 20, 10]) {
+    await changeSize(size);
+    assert.deepEqual(requests.at(-1), { page: 1, pageSize: size });
+    assert.equal(container.querySelectorAll(".product-row").length, size);
+    await click("2");
+  }
+  const email = container.querySelector('input[type="email"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      dom.window.HTMLInputElement.prototype,
+      "value",
+    ).set.call(email, "DEMO@example.test");
+    email.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+  await act(async () =>
+    container
+      .querySelector(".builder-form")
+      .dispatchEvent(
+        new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+      ),
+  );
+  assert.deepEqual(orderPayload, {
+    customerEmail: "demo@example.test",
+    items: [
+      { productId: "product-0", quantity: 1 },
+      { productId: "product-10", quantity: 1 },
+    ],
+  });
+  assert.equal(createdId, "created-order");
+});
+
+test("handles empty catalogue, errors and retry", async () => {
+  globalThis.fetch = async () => {
+    throw new Error("offline");
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
+    ),
+  );
+  assert.match(container.textContent, /Cannot reach the API/);
+  globalThis.fetch = async () => response(productPage(1, 10, 0));
+  await act(async () =>
+    [...container.querySelectorAll("button")]
+      .find((button) => button.textContent === "Try again")
+      .click(),
+  );
+  assert.match(container.textContent, /No products available/);
+  assert.match(container.textContent, /Showing 0 of 0/);
+  assert.ok(
+    [...container.querySelectorAll(".pagination button")].every(
+      (button) => button.disabled,
+    ),
+  );
+});
+
+test("ignores stale requests and returns to a valid page when the catalogue shrinks", async () => {
+  let total = 247;
+  let resolveFirst;
+  globalThis.fetch = (url) => {
+    const params = new URL(url, "http://localhost").searchParams;
+    const page = Number(params.get("page"));
+    const size = Number(params.get("pageSize"));
+    if (page === 1 && size === 10 && !resolveFirst) {
+      return new Promise((resolve) => {
+        resolveFirst = resolve;
+      });
+    }
+    return Promise.resolve(response(productPage(page, size, total)));
+  };
+  await act(async () =>
+    root.render(
+      React.createElement(ProductsPage, { onBack() {}, onOrderCreated() {} }),
+    ),
+  );
+  assert.ok(container.querySelector('[aria-label="Loading products"]'));
+  const select = container.querySelector('[aria-label="Products per page"]');
+  await act(async () => {
+    select.value = "5";
+    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+  });
+  await act(async () => resolveFirst(response(productPage(1, 10, 1))));
+  assert.match(container.textContent, /Showing 1–5 of 247/);
+  await act(async () => {
+    const input = container.querySelector(
+      '.pagination-jump input[name="page"]',
+    );
+    input.value = "10";
+    input.form.dispatchEvent(
+      new dom.window.Event("submit", { bubbles: true, cancelable: true }),
+    );
+  });
+  total = 7;
+  await act(async () =>
+    [...container.querySelectorAll(".pagination button")]
+      .find((button) => button.textContent.trim() === "Next")
+      .click(),
+  );
+  assert.match(container.textContent, /Showing 6–7 of 7/);
+  assert.equal(container.querySelectorAll(".product-row").length, 2);
+  assert.equal(
+    container.querySelector('[aria-current="page"]').textContent,
+    "2",
+  );
+});

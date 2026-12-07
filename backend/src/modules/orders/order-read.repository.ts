@@ -13,23 +13,29 @@ export function getOrderPaymentStatus(
 }
 
 export async function listProducts(page: number, pageSize: number) {
-  const products = await prisma.product.findMany({
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    skip: (page - 1) * pageSize,
-    take: pageSize + 1,
-    select: {
-      id: true,
-      name: true,
-      shortDescription: true,
-      category: true,
-      inStock: true,
-      allowSellingWhenOutOfStock: true,
-      priceListGbpMinor: true,
-      priceListEurMinor: true,
-    },
-  });
+  const [products, total] = await prisma.$transaction(
+    [
+      prisma.product.findMany({
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          name: true,
+          shortDescription: true,
+          category: true,
+          inStock: true,
+          allowSellingWhenOutOfStock: true,
+          priceListGbpMinor: true,
+          priceListEurMinor: true,
+        },
+      }),
+      prisma.product.count(),
+    ],
+    { isolationLevel: "RepeatableRead" },
+  );
   return {
-    items: products.slice(0, pageSize).map((product) => ({
+    items: products.map((product) => ({
       id: product.id,
       name: product.name,
       shortDescription: product.shortDescription,
@@ -42,7 +48,9 @@ export async function listProducts(page: number, pageSize: number) {
       },
     })),
     page,
-    hasMore: products.length > pageSize,
+    pageSize,
+    total,
+    hasMore: page * pageSize < total,
   };
 }
 
